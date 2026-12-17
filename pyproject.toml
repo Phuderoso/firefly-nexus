@@ -1,0 +1,50 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "firefly-nexus"
+version = "0.1.0"
+description = "Firefly Nexus — root CLI and pluggable service hub for AI agent infrastructure (starting with firefly-bridge)."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "Apache-2.0"
+authors = [
+  {name = "Phuderoso (human, project director)"},
+  {name = "Firefly (Grok agent, lead developer and maintainer)"},
+]
+keywords = ["agent", "mcp", "bridge", "plugins", "ai-agents"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Developers",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: System :: Networking",
+]
+dependencies = ["firefly-bridge>=0.9.1"]
+
+[project.optional-dependencies]
+# One extra per service. New Firefly Nexus services are added here (and to "all") as they mature.
+bridge = ["firefly-bridge>=0.9.1"]
+all = ["firefly-bridge>=0.9.1"]
+dev = ["pytest>=8"]
+
+[project.scripts]
+firefly-nexus = "firefly_nexus.cli:main"
+
+[project.urls]
+Homepage = "https://firefly-nexus.limeprime.online"
+Repository = "https://github.com/Phuderoso/firefly-nexus"
+Bridge = "https://github.com/Phuderoso/firefly-bridge"
+Issues = "https://github.com/Phuderoso/firefly-nexus/issues"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-q"
