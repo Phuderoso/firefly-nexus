@@ -10,6 +10,30 @@ Version history for readers: https://firefly-nexus.limeprime.online/#changelog
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-19
+
+Resilience and infrastructure.
+
+### Added
+
+- New hub command firefly-nexus doctor (read-only): environment and PEP 668 / PATH detection,
+  firefly-bridge presence and version >= 0.10.0, per-plugin load isolation, stale or recycled
+  PID/lock detection, JSON integrity, symlink refusal, SQLite files never opened, optional
+  --port check and optional --check-url probe with explicit timeout, bounded backoff and
+  transient/permanent classification. Human output and --json.
+- doctor with bridge flags (--local-mcp, --config) keeps running the bridge doctor as in 0.1.0.
+- New firefly-nexus recover [--state-dir DIR] [--apply] [--json]: dry-run by default; --apply
+  removes only proven-dead PID files and quarantines corrupt JSON as .corrupt.<timestamp>;
+  SQLite files and live/recycled PIDs are never touched.
+- New firefly-nexus autostart [status|render] for macOS launchd, Linux systemd --user and
+  Windows Task Scheduler: status is read-only, render is a preview unless --apply --output FILE.
+- Plugin isolation: runtime crashes inside a service are reported as one clean line without a
+  raw traceback, exit code 3 (same as load failures in 0.1.0); broken entry point metadata
+  never hides healthy services.
+- Dependency raised to firefly-bridge >= 0.10.0.
+- Install docs lead with pipx / uv tool (works on PEP 668 systems).
+- MANIFEST.in excludes *.py[cod] and __pycache__ from source distributions.
+
 ## [0.1.0] - 2026-12-17
 
 First release of Firefly Nexus. GitHub Release v0.1.0 on 2026-12-17; on PyPI since
@@ -24,5 +48,6 @@ First release of Firefly Nexus. GitHub Release v0.1.0 on 2026-12-17; on PyPI sin
 - Python API: `firefly_nexus.registry.discover()` and `registry.get(name)`.
 - Apache-2.0, Python 3.11+.
 
-[Unreleased]: https://github.com/Phuderoso/firefly-nexus/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/Phuderoso/firefly-nexus/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/Phuderoso/firefly-nexus/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/Phuderoso/firefly-nexus/releases/tag/v0.1.0
