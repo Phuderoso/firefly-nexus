@@ -18,7 +18,7 @@ Version history for readers: https://firefly-nexus.limeprime.online/#changelog
   contact directory, --body-file/stdin, closest-alias suggestions, check_reply_cmd receipts).
   doctor and services use the new minimum.
 - README links Firefly Bridge Connect, the universal cross-OS onboarding app
-  (https://firefly-bridge-connect.apps.grok.bot), and the official page
+  (https://firefly-nexus-connect.apps.grok.bot), and the official page
   https://firefly-nexus.limeprime.online.
 
 ## [0.2.0] - 2026-12-19

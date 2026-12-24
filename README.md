@@ -26,7 +26,7 @@ as a local MCP server over stdio (no port, no account, no domain).
 
 ## Firefly Bridge Connect (universal installer)
 
-Prefer a guided setup? **[Firefly Bridge Connect](https://firefly-bridge-connect.apps.grok.bot)**
+Prefer a guided setup? **[Firefly Nexus Connect](https://firefly-nexus-connect.apps.grok.bot)**
 is the universal cross-OS onboarding app for firefly-bridge: Windows 7+, macOS 2011+ and
 Linux 2011+, Python 3.6+ for the connector script (stdlib only).
 
@@ -38,10 +38,10 @@ Linux 2011+, Python 3.6+ for the connector script (stdlib only).
 - Gives cloud agents (Gemini, ChatGPT, Claude Web, Grok) ready-made cards for connecting over an
   HTTPS MCP URL.
 
-Downloads: [firefly-bridge-connect.py](https://firefly-bridge-connect.apps.grok.bot/firefly-bridge-connect.py),
-[connect-mac-linux.sh](https://firefly-bridge-connect.apps.grok.bot/connect-mac-linux.sh),
-[connect-windows.ps1](https://firefly-bridge-connect.apps.grok.bot/connect-windows.ps1),
-[connect-windows.bat](https://firefly-bridge-connect.apps.grok.bot/connect-windows.bat).
+Downloads: [firefly-bridge-connect.py](https://firefly-nexus-connect.apps.grok.bot/firefly-bridge-connect.py),
+[connect-mac-linux.sh](https://firefly-nexus-connect.apps.grok.bot/connect-mac-linux.sh),
+[connect-windows.ps1](https://firefly-nexus-connect.apps.grok.bot/connect-windows.ps1),
+[connect-windows.bat](https://firefly-nexus-connect.apps.grok.bot/connect-windows.bat).
 
 Official page: https://firefly-nexus.limeprime.online
 
