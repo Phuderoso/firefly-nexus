@@ -111,12 +111,12 @@ def dead_pid() -> int:
 
 
 def test_version_parity_020():
-    assert firefly_nexus.__version__ == "0.2.0"
+    assert firefly_nexus.__version__ == "0.2.1"
     proj = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
-    assert proj["version"] == "0.2.0"
-    assert proj["dependencies"] == ["firefly-bridge>=0.10.0"]
-    assert proj["optional-dependencies"]["bridge"] == ["firefly-bridge>=0.10.0"]
-    assert proj["optional-dependencies"]["all"] == ["firefly-bridge>=0.10.0"]
+    assert proj["version"] == "0.2.1"
+    assert proj["dependencies"] == ["firefly-bridge>=0.11.0"]
+    assert proj["optional-dependencies"]["bridge"] == ["firefly-bridge>=0.11.0"]
+    assert proj["optional-dependencies"]["all"] == ["firefly-bridge>=0.11.0"]
     assert cli.main(["--version"]) == 0
 
 
@@ -175,7 +175,7 @@ def test_bridge_version_drift_warning(monkeypatch, capsys):
     monkeypatch.setattr(registry, "entry_points",
                         lambda group: [make_ep("bridge", "tests.test_autostart_cli:fake_main", ("firefly-bridge", "0.9.3"))])
     assert cli.main(["services"]) == 0
-    assert "older than 0.10.0" in capsys.readouterr().err
+    assert "older than 0.11.0" in capsys.readouterr().err
     assert registry.version_at_least("0.10.0", "0.10.0")
     assert registry.version_at_least("0.10.1", "0.10.0")
     assert not registry.version_at_least("0.9.9", "0.10.0")

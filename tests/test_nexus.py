@@ -58,12 +58,12 @@ def fake_services(monkeypatch):
 
 
 def test_version_and_metadata():
-    assert firefly_nexus.__version__ == "0.2.0"
+    assert firefly_nexus.__version__ == "0.2.1"
     proj = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]
-    assert proj["name"] == "firefly-nexus" and proj["version"] == "0.2.0"
-    assert proj["dependencies"] == ["firefly-bridge>=0.10.0"]
-    assert proj["optional-dependencies"]["bridge"] == ["firefly-bridge>=0.10.0"]
-    assert proj["optional-dependencies"]["all"] == ["firefly-bridge>=0.10.0"]
+    assert proj["name"] == "firefly-nexus" and proj["version"] == "0.2.1"
+    assert proj["dependencies"] == ["firefly-bridge>=0.11.0"]
+    assert proj["optional-dependencies"]["bridge"] == ["firefly-bridge>=0.11.0"]
+    assert proj["optional-dependencies"]["all"] == ["firefly-bridge>=0.11.0"]
     assert proj["scripts"] == {"firefly-nexus": "firefly_nexus.cli:main"}
     assert proj["urls"]["Homepage"] == "https://firefly-nexus.limeprime.online"
     assert proj["requires-python"] == ">=3.11"
@@ -72,7 +72,7 @@ def test_version_and_metadata():
 @pytest.mark.parametrize("flag", ["--version", "-V"])
 def test_version_flag(flag, capsys):
     assert cli.main([flag]) == 0
-    assert capsys.readouterr().out.strip() == "firefly-nexus 0.2.0"
+    assert capsys.readouterr().out.strip() == "firefly-nexus 0.2.1"
 
 
 def test_registry_discovers_dedupes_and_validates(fake_services):
@@ -90,7 +90,7 @@ def test_services_text_and_json(fake_services, capsys):
     assert "bridge -> firefly-bridge 0.9.1" in out and "echo -> echo-svc 0.0.1" in out
     assert cli.main(["services", "--json"]) == 0
     data = json.loads(capsys.readouterr().out)
-    assert data["nexus"] == "0.2.0" and data["group"] == "firefly_nexus.services"
+    assert data["nexus"] == "0.2.1" and data["group"] == "firefly_nexus.services"
     assert {"name": "bridge", "distribution": "firefly-bridge", "version": "0.9.1",
             "entry_point": "tests.test_nexus:fake_main"} in data["services"]
     assert cli.main(["services", "--bogus"]) == 2

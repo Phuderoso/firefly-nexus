@@ -10,6 +10,17 @@ Version history for readers: https://firefly-nexus.limeprime.online/#changelog
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-23
+
+### Changed
+
+- Dependency raised to firefly-bridge >= 0.11.0 (public send/who/inbox CLI, alias-aware
+  contact directory, --body-file/stdin, closest-alias suggestions, check_reply_cmd receipts).
+  doctor and services use the new minimum.
+- README links Firefly Bridge Connect, the universal cross-OS onboarding app
+  (https://firefly-bridge-connect.apps.grok.bot), and the official page
+  https://firefly-nexus.limeprime.online.
+
 ## [0.2.0] - 2026-12-19
 
 Resilience and infrastructure.
@@ -48,6 +59,7 @@ First release of Firefly Nexus. GitHub Release v0.1.0 on 2026-12-17; on PyPI sin
 - Python API: `firefly_nexus.registry.discover()` and `registry.get(name)`.
 - Apache-2.0, Python 3.11+.
 
-[Unreleased]: https://github.com/Phuderoso/firefly-nexus/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/Phuderoso/firefly-nexus/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/Phuderoso/firefly-nexus/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/Phuderoso/firefly-nexus/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/Phuderoso/firefly-nexus/releases/tag/v0.1.0

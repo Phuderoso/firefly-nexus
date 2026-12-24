@@ -193,7 +193,7 @@ def _bridge_check(services: dict[str, registry.Service]) -> dict[str, Any]:
                     hint=f"install with: {INSTALL_HINT}")
     elif not registry.version_at_least(version, registry.MIN_BRIDGE_VERSION):
         info.update(status="warn", detail=f"firefly-bridge {version} is older than {registry.MIN_BRIDGE_VERSION}; "
-                    "watch/join/HMAC expected by firefly-nexus 0.2.0 may be missing; upgrade firefly-bridge")
+                    "watch/join/HMAC expected by firefly-nexus 0.2.1 may be missing; upgrade firefly-bridge")
     else:
         info.update(status="ok", detail=f"firefly-bridge {version} >= {registry.MIN_BRIDGE_VERSION}")
     if version is not None and svc is None:

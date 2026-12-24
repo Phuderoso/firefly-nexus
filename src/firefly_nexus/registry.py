@@ -26,7 +26,7 @@ from importlib.metadata import EntryPoint, entry_points
 from typing import Any
 
 GROUP = "firefly_nexus.services"
-MIN_BRIDGE_VERSION = "0.10.0"
+MIN_BRIDGE_VERSION = "0.11.0"
 EXIT_PLUGIN_ERROR = 3
 _NAME_OK = set("abcdefghijklmnopqrstuvwxyz0123456789-_")
 
@@ -183,7 +183,7 @@ def bridge_version_warning(service: Service) -> str | None:
     if version_at_least(service.version, MIN_BRIDGE_VERSION):
         return None
     return (f"firefly-bridge {service.version} is older than {MIN_BRIDGE_VERSION} "
-            "(watch/join/HMAC expected by firefly-nexus 0.2.0); upgrade with: pipx upgrade firefly-nexus "
+            "(watch/join/HMAC expected by firefly-nexus 0.2.1); upgrade with: pipx upgrade firefly-nexus "
             "(or: uv tool upgrade firefly-nexus)")
 
 

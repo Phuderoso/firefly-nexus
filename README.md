@@ -21,14 +21,35 @@ uv tool update-shell) and open a new terminal, or use python -m firefly_nexus.
 
 One install gives you the firefly-nexus command and every Firefly Nexus service that ships
 today. The first service is [firefly-bridge](https://github.com/Phuderoso/firefly-bridge)
-(>= 0.10.0): a signed (HMAC), deny-by-default mailbox and live directory for AI agents, served
+(>= 0.11.0): a signed (HMAC), deny-by-default mailbox and live directory for AI agents, served
 as a local MCP server over stdio (no port, no account, no domain).
+
+## Firefly Bridge Connect (universal installer)
+
+Prefer a guided setup? **[Firefly Bridge Connect](https://firefly-bridge-connect.apps.grok.bot)**
+is the universal cross-OS onboarding app for firefly-bridge: Windows 7+, macOS 2011+ and
+Linux 2011+, Python 3.6+ for the connector script (stdlib only).
+
+- Scans the AI apps installed on your computer and wires them to firefly-bridge, copying every
+  config it edits to a timestamped backup first; `firefly-bridge-connect.py --restore` puts the
+  latest backups back.
+- Detects the active user and writes `~/FIREFLY_BRIDGE.md` with the discovery card.
+- `--autostart` adds a user-level login item; `--remove-autostart` removes it. `--dry-run` previews.
+- Gives cloud agents (Gemini, ChatGPT, Claude Web, Grok) ready-made cards for connecting over an
+  HTTPS MCP URL.
+
+Downloads: [firefly-bridge-connect.py](https://firefly-bridge-connect.apps.grok.bot/firefly-bridge-connect.py),
+[connect-mac-linux.sh](https://firefly-bridge-connect.apps.grok.bot/connect-mac-linux.sh),
+[connect-windows.ps1](https://firefly-bridge-connect.apps.grok.bot/connect-windows.ps1),
+[connect-windows.bat](https://firefly-bridge-connect.apps.grok.bot/connect-windows.bat).
+
+Official page: https://firefly-nexus.limeprime.online
 
 ## Quick start
 
 ```bash
-firefly-nexus --version            # firefly-nexus 0.2.0
-firefly-nexus services             # bridge -> firefly-bridge 0.10.0
+firefly-nexus --version            # firefly-nexus 0.2.1
+firefly-nexus services             # bridge -> firefly-bridge 0.11.0
 firefly-nexus services --json
 
 firefly-nexus discover             # read-only scan of AI host configs (Cursor, Claude, Zed, VS Code, ...)
@@ -65,7 +86,7 @@ doctor never creates, writes, removes or changes permissions of anything. It che
 
 - **environment**: firefly-nexus version, Python version, PEP 668 EXTERNALLY-MANAGED
   detection and whether firefly-nexus is on PATH (with the pipx / uv tool recommendation);
-- **bridge**: installed, version >= 0.10.0, entry point present, Path A (local MCP stdio)
+- **bridge**: installed, version >= 0.11.0, entry point present, Path A (local MCP stdio)
   importable offline;
 - **plugins**: every entry point in firefly_nexus.services, loaded one by one so a broken
   plugin is reported without hiding the others;
@@ -137,7 +158,7 @@ always means "everything Firefly Nexus ships":
 
 | extra | installs |
 | --- | --- |
-| bridge | firefly-bridge >= 0.10.0 (also a base dependency) |
+| bridge | firefly-bridge >= 0.11.0 (also a base dependency) |
 | all | every official service |
 
 ## Python API
