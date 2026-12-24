@@ -36,4 +36,4 @@ This document defines the resilience contract for `firefly-nexus 0.2.0` on Windo
 - `autostart` renders native templates (`launchd`, `systemd --user`, Windows Task Scheduler) in preview mode by default and only writes when explicitly requested.
 
 ## 7. Public Product Boundary
-- Zero private/house identifiers, credentials, or single-machine assumptions in the public package (only allowed public homepage host: `firefly-nexus.limeprime.online`).
+- Zero private/house identifiers, credentials, or single-machine assumptions in the public package (only allowed public homepage host: https://firefly-nexus.limeprime.online).

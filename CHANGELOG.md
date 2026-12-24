@@ -10,6 +10,23 @@ Version history for readers: https://firefly-nexus.limeprime.online/#changelog
 
 ## [Unreleased]
 
+## [0.3.0] - Unreleased
+
+### Added
+
+- The Firefly Nexus engine (formerly the firefly-bridge package) now ships inside firefly-nexus as `firefly_nexus.bridge`, with the local MCP server, the hosted-mailbox client, discovery and the GitHub comment channel scripts (`channel`, `channel-gh`, `channel-keygen`, `channel-knock`, `channel-call`).
+- Engine commands work directly: `firefly-nexus send`, `firefly-nexus who`, `firefly-nexus inbox`, `firefly-nexus serve`, and the other engine subcommands. `firefly-nexus bridge <command>` keeps working.
+- Optional shortcut command `nexus`, the same CLI as `firefly-nexus`. `firefly-nexus` stays the documented command.
+
+### Changed
+
+- firefly-nexus no longer depends on firefly-bridge. The extras `bridge` and `all` stay available and install nothing extra.
+- The `bridge` service is built in. If the compatibility package firefly-bridge is installed too, the built-in engine is used; other plugins named `bridge` keep priority.
+- `discover --apply` writes the MCP connector entry as `nexus`, pointing at the absolute path of `firefly-nexus`. Existing `firefly-bridge` entries are treated as already wired and left unchanged.
+- The local MCP server reports its name as `nexus`.
+- README and project URL `Connect` now point to Firefly Nexus Connect: https://firefly-nexus-connect.apps.grok.bot
+- Data paths are unchanged: `~/.firefly-bridge/`, `~/.config/firefly-bridge/`, `FIREFLY_BRIDGE_*`.
+
 ## [0.2.1] - 2026-12-23
 
 ### Changed

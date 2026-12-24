@@ -4,3 +4,6 @@ dist/
 build/
 .venv/
 .pytest_cache/
+
+src/firefly_nexus/bridge/_channel_scripts/
+.agent/

@@ -111,12 +111,12 @@ def dead_pid() -> int:
 
 
 def test_version_parity_020():
-    assert firefly_nexus.__version__ == "0.2.1"
+    assert firefly_nexus.__version__ == "0.3.0"
     proj = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
-    assert proj["version"] == "0.2.1"
-    assert proj["dependencies"] == ["firefly-bridge>=0.11.0"]
-    assert proj["optional-dependencies"]["bridge"] == ["firefly-bridge>=0.11.0"]
-    assert proj["optional-dependencies"]["all"] == ["firefly-bridge>=0.11.0"]
+    assert proj["version"] == "0.3.0"
+    assert proj["dependencies"] == []  # 0.3.0 ships the engine itself
+    assert proj["optional-dependencies"]["bridge"] == []
+    assert proj["optional-dependencies"]["all"] == []
     assert cli.main(["--version"]) == 0
 
 
@@ -150,7 +150,7 @@ def test_discovery_enumeration_failure_isolated(monkeypatch, capsys):
         raise RuntimeError("metadata exploded")
 
     monkeypatch.setattr(registry, "entry_points", boom)
-    assert registry.discover() == {}
+    assert list(registry.discover()) == ["bridge"]  # 0.3.0: the built-in engine survives enumeration failures
     assert cli.main(["services"]) == 3
     assert "metadata exploded" in capsys.readouterr().err
     assert cli.main(["--help"]) == 0
@@ -628,18 +628,20 @@ def test_static_portability_of_firefly_modules():
 def test_public_boundary_no_house_identifiers():
     forbidden = ["host" + "inger", "singularity" + "piratebay", "singularity" + "bay", "casa" + "-ponte", "correio" + "-aura",
                  "/ho" + "me/box", "/work" + "space/", "tab" + "erna", "firefly-bridge" + "-fase2"]
-    skip = {"__pycache__", ".ruff_cache", "dist", "build", ".venv", ".git", ".pytest_cache"}
+    skip = {"__pycache__", ".ruff_cache", "dist", "build", ".venv", ".git", ".pytest_cache", "node_modules"}
     files = [p for p in ROOT.rglob("*") if p.is_file() and not (set(p.parts) & skip)
              and not any(x.endswith(".egg-info") for x in p.parts)]
     for p in files:
+        if p.suffix == ".mjs" and "test" in p.parts:
+            continue  # Worker test fixtures contain example local paths that must be rejected
         try:
             text = p.read_text(encoding="utf-8").lower()
         except (UnicodeDecodeError, OSError):
             continue
         for term in forbidden:
             assert term not in text, (p, term)
-        for host in re.findall(r"[a-z0-9.-]*limeprime\.online", text):
-            assert host == "firefly-nexus.limeprime.online", (p, host)
+        for host in re.findall(r"[a-z0-9.-]*lime" + r"prime\.online", text):
+            assert host in ("firefly-nexus.lime" + "prime.online", "fireflynexus.lime" + "prime.online"), (p, host)
 
 
 def test_docs_lead_with_pipx_and_uv():

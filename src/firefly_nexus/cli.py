@@ -50,8 +50,11 @@ def _usage(services: dict[str, registry.Service]) -> str:
         "                        find stale locks / corrupt JSON (dry-run; --apply fixes safely)",
         "  autostart [status|render] [--platform macos|linux|windows] [--output FILE] [--apply]",
         "                        reboot-survival templates (launchd, systemd --user, Task Scheduler)",
+        "  send|who|inbox|serve|...  engine commands, e.g. firefly-nexus send <name> <message>",
         "  <service> [args...]   run an installed service, e.g. firefly-nexus bridge doctor",
         "  discover|mcp          shortcuts for the bridge service (doctor too, with bridge flags)",
+        "",
+        "firefly-nexus is the main command; nexus is an optional shortcut for the same CLI.",
         "",
         "installed services:",
     ]
@@ -178,18 +181,24 @@ def _environment_check() -> dict[str, Any]:
 
 def _bridge_check(services: dict[str, registry.Service]) -> dict[str, Any]:
     svc = services.get("bridge")
+    builtin = svc is not None and svc.distribution == "firefly-nexus"
     version = svc.version if svc else None
-    if version is None:
-        try:
-            from importlib.metadata import version as dist_version
+    compat_version = None
+    try:
+        from importlib.metadata import version as dist_version
 
-            version = dist_version("firefly-bridge")
-        except Exception:  # noqa: BLE001
-            version = None
-    info: dict[str, Any] = {"installed": version is not None, "version": version,
-                            "minimum": registry.MIN_BRIDGE_VERSION, "entry_point": svc is not None}
+        compat_version = dist_version("firefly-bridge")
+    except Exception:  # noqa: BLE001
+        compat_version = None
     if version is None:
-        info.update(status="error", detail="firefly-bridge is not installed",
+        version = compat_version
+    info: dict[str, Any] = {"installed": version is not None, "version": version,
+                            "minimum": registry.MIN_BRIDGE_VERSION, "entry_point": svc is not None,
+                            "builtin": builtin, "compat_package": compat_version}
+    if builtin:
+        info.update(status="ok", detail=f"engine built into firefly-nexus {version} (firefly_nexus.bridge)")
+    elif version is None:
+        info.update(status="error", detail="the bridge service is not installed",
                     hint=f"install with: {INSTALL_HINT}")
     elif not registry.version_at_least(version, registry.MIN_BRIDGE_VERSION):
         info.update(status="warn", detail=f"firefly-bridge {version} is older than {registry.MIN_BRIDGE_VERSION}; "
@@ -204,9 +213,9 @@ def _bridge_check(services: dict[str, registry.Service]) -> dict[str, Any]:
         info["path_a_stdio"] = "unavailable"
     else:
         try:
-            importlib.import_module("firefly_bridge")
+            importlib.import_module("firefly_nexus.bridge" if builtin else "firefly_bridge")
             try:
-                importlib.import_module("firefly_bridge.local_mcp")
+                importlib.import_module("firefly_nexus.bridge.local_mcp" if builtin else "firefly_bridge.local_mcp")
             except ModuleNotFoundError:
                 pass
             info["path_a_stdio"] = "ok"
@@ -646,6 +655,44 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
 
+def _bridge_commands() -> frozenset[str]:
+    """Subcommands of the built-in engine (send, who, inbox, serve, ...), read from its parser."""
+    try:
+        import argparse
+        import contextlib
+        import io
+
+        from firefly_nexus.bridge import cli as bridge_cli
+
+        captured: list[argparse.ArgumentParser] = []
+        original = argparse.ArgumentParser.parse_args
+
+        def grab(self, *a, **k):  # noqa: ANN001
+            captured.append(self)
+            raise _StopParsing
+
+        argparse.ArgumentParser.parse_args = grab  # type: ignore[method-assign]
+        try:
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                bridge_cli.main(["--help"])
+        except _StopParsing:
+            pass
+        finally:
+            argparse.ArgumentParser.parse_args = original  # type: ignore[method-assign]
+        names: set[str] = set()
+        for parser in captured[:1]:
+            for action in parser._actions:
+                if isinstance(action, argparse._SubParsersAction):
+                    names.update(action.choices)
+        return frozenset(names)
+    except Exception:  # noqa: BLE001 - never crash the hub because of introspection
+        return frozenset()
+
+
+class _StopParsing(BaseException):
+    pass
+
+
 def _main(args: list[str]) -> int:
     if not args or args[0] in ("-h", "--help", "help"):
         print(_usage(registry.discover()))
@@ -666,10 +713,11 @@ def _main(args: list[str]) -> int:
     svc = services.get(head.lower()) if not head.startswith("-") else None
     if svc is not None:
         return _dispatch(svc, rest)
-    if head in BRIDGE_SHORTCUTS:
-        bridge = services.get("bridge")
+    bridge = services.get("bridge")
+    if head in BRIDGE_SHORTCUTS or (bridge is not None and not head.startswith("-")
+                                    and head in _bridge_commands()):
         if bridge is None:
-            print(f"{PROG}: '{head}' needs the bridge service (pipx install firefly-nexus[bridge] or uv tool install firefly-nexus)", file=sys.stderr)
+            print(f"{PROG}: '{head}' needs the bridge service (pipx install firefly-nexus)", file=sys.stderr)
             return 2
         return _dispatch(bridge, args)
     print(f"{PROG}: unknown command or service {head!r}. Try '{PROG} services'.", file=sys.stderr)

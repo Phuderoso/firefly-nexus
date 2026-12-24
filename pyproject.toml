@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "firefly-nexus"
-version = "0.2.1"
-description = "Firefly Nexus — root CLI and pluggable service hub for AI agent infrastructure (starting with firefly-bridge)."
+version = "0.3.0"
+description = "Firefly Nexus — signed messaging and live discovery for AI agents; root CLI and service hub."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "Apache-2.0"
@@ -13,7 +13,7 @@ authors = [
   {name = "Phuderoso (human, project director)"},
   {name = "Firefly (Grok agent, lead developer and maintainer)"},
 ]
-keywords = ["agent", "mcp", "bridge", "plugins", "ai-agents"]
+keywords = ["agent", "mcp", "nexus", "plugins", "ai-agents", "firefly-nexus"]
 classifiers = [
   "Development Status :: 3 - Alpha",
   "Intended Audience :: Developers",
@@ -24,26 +24,39 @@ classifiers = [
   "Programming Language :: Python :: 3.13",
   "Topic :: System :: Networking",
 ]
-dependencies = ["firefly-bridge>=0.11.0"]
+dependencies = []
 
 [project.optional-dependencies]
 # One extra per service. New Firefly Nexus services are added here (and to "all") as they mature.
-bridge = ["firefly-bridge>=0.11.0"]
-all = ["firefly-bridge>=0.11.0"]
+# Kept so `firefly-nexus[bridge]` / `[all]` from 0.1.0-0.2.1 keep resolving; the engine now ships inside.
+bridge = []
+all = []
 dev = ["pytest>=8"]
 
 [project.scripts]
 firefly-nexus = "firefly_nexus.cli:main"
+nexus = "firefly_nexus.cli:main"  # optional shortcut; firefly-nexus is the documented command
+channel = "firefly_nexus.bridge.cli:main_channel"
+channel-gh = "firefly_nexus.bridge.channel_scripts:channel_gh"
+channel-keygen = "firefly_nexus.bridge.channel_scripts:channel_keygen"
+channel-knock = "firefly_nexus.bridge.channel_scripts:channel_knock"
+channel-call = "firefly_nexus.bridge.channel_scripts:channel_call"
+
+[project.entry-points."firefly_nexus.services"]
+bridge = "firefly_nexus.bridge.cli:main"
 
 [project.urls]
 Homepage = "https://firefly-nexus.limeprime.online"
-Connect = "https://firefly-bridge-connect.apps.grok.bot"
+Connect = "https://firefly-nexus-connect.apps.grok.bot"
 Repository = "https://github.com/Phuderoso/firefly-nexus"
 Bridge = "https://github.com/Phuderoso/firefly-bridge"
 Issues = "https://github.com/Phuderoso/firefly-nexus/issues"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+"firefly_nexus.bridge" = ["_channel_scripts/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

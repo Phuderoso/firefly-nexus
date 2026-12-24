@@ -49,6 +49,28 @@ class Service:
         return {"name": self.name, "distribution": self.distribution, "version": self.version, "entry_point": self.value}
 
 
+BUILTIN_BRIDGE = "firefly_nexus.bridge.cli:main"
+
+
+def builtin_bridge() -> Service:
+    """The engine shipped inside firefly-nexus itself (0.3.0+)."""
+    from firefly_nexus import __version__
+
+    ep = EntryPoint(name="bridge", value=BUILTIN_BRIDGE, group=GROUP)
+    return Service(name="bridge", distribution="firefly-nexus", version=__version__,
+                   value=BUILTIN_BRIDGE, entry_point=ep)
+
+
+def _is_compat_bridge(ep: EntryPoint) -> bool:
+    """True for the engine entry point declared by firefly-bridge (compat package or <= 0.11)."""
+    dist = getattr(ep, "dist", None)
+    name = getattr(dist, "name", None) if dist else None
+    if not name or name.lower().replace("_", "-") != "firefly-bridge":
+        return False
+    module = ep.value.split(":", 1)[0].strip()
+    return module == "firefly_bridge.cli" or module.startswith("firefly_nexus.bridge")
+
+
 @dataclass
 class Discovery:
     services: dict[str, Service] = field(default_factory=dict)
@@ -66,11 +88,18 @@ def discover_safe() -> Discovery:
         eps = list(entry_points(group=GROUP))
     except Exception as e:  # noqa: BLE001 - broken metadata must not crash the hub
         result.errors.append(f"could not enumerate {GROUP}: {type(e).__name__}: {e}")
+        result.services = {"bridge": builtin_bridge()}
         return result
     found: dict[str, Service] = {}
+    compat_bridge = False
     for ep in eps:
         try:
             key = ep.name.lower()
+            if key == "bridge" and _is_compat_bridge(ep):
+                # firefly-bridge (compatibility package, or <= 0.11) declaring the engine itself:
+                # the built-in engine is used instead. Any other plugin named bridge still wins.
+                compat_bridge = True
+                continue
             if not _valid(key) or key in found:
                 continue
             dist = getattr(ep, "dist", None)
@@ -83,6 +112,8 @@ def discover_safe() -> Discovery:
             )
         except Exception as e:  # noqa: BLE001 - one bad entry point never hides the others
             result.errors.append(f"skipping broken entry point {getattr(ep, 'name', '?')!r}: {type(e).__name__}: {e}")
+    if "bridge" not in found:
+        found["bridge"] = builtin_bridge()
     result.services = dict(sorted(found.items()))
     return result
 
@@ -180,6 +211,8 @@ def bridge_version_warning(service: Service) -> str | None:
     """Warning text when the bridge service is older than the version 0.2.0 expects."""
     if service.name != "bridge" or not service.version:
         return None
+    if service.distribution == "firefly-nexus":
+        return None  # built-in engine: its version is the firefly-nexus version
     if version_at_least(service.version, MIN_BRIDGE_VERSION):
         return None
     return (f"firefly-bridge {service.version} is older than {MIN_BRIDGE_VERSION} "
