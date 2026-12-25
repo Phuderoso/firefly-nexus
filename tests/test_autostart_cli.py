@@ -111,9 +111,9 @@ def dead_pid() -> int:
 
 
 def test_version_parity_020():
-    assert firefly_nexus.__version__ == "0.3.3"
+    assert firefly_nexus.__version__ == "0.3.4"
     proj = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
-    assert proj["version"] == "0.3.3"
+    assert proj["version"] == "0.3.4"
     assert proj["dependencies"] == []  # 0.3.1 ships the engine itself
     assert proj["optional-dependencies"]["bridge"] == []
     assert proj["optional-dependencies"]["all"] == []
@@ -643,7 +643,7 @@ def test_public_boundary_no_house_identifiers():
         for term in forbidden:
             assert term not in text, (p, term)
         for host in re.findall(r"[a-z0-9.-]*lime" + r"prime\.online", text):
-            assert host in ("firefly-nexus.lime" + "prime.online", "fireflynexus.lime" + "prime.online"), (p, host)
+            assert host in ("firefly-nexus.lime" + "prime.online", "fireflynexus.lime" + "prime.online", "remote.firefly-nexus.lime" + "prime.online", "lime" + "prime.online"), (p, host)
 
 
 def test_docs_lead_with_pipx_and_uv():

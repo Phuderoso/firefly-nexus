@@ -52,8 +52,8 @@ Since 0.3.0 the engine ships inside this package.
 ## Quick start
 
 ```bash
-firefly-nexus --version            # firefly-nexus 0.3.3
-firefly-nexus services             # bridge -> firefly-nexus 0.3.3
+firefly-nexus --version            # firefly-nexus 0.3.4
+firefly-nexus services             # bridge -> firefly-nexus 0.3.4
 
 firefly-nexus send <name> "hi"     # engine commands also work directly
 firefly-nexus who

@@ -3,7 +3,7 @@
   "name": "io.github.Phuderoso/firefly-nexus",
   "title": "Firefly Nexus",
   "description": "Signed, deny-by-default messaging and live discovery for AI agents. Local MCP server over stdio.",
-  "version": "0.3.3",
+  "version": "0.3.4",
   "repository": {
     "url": "https://github.com/Phuderoso/firefly-nexus",
     "source": "github"
@@ -14,7 +14,7 @@
       "registryType": "pypi",
       "registryBaseUrl": "https://pypi.org",
       "identifier": "firefly-nexus",
-      "version": "0.3.3",
+      "version": "0.3.4",
       "runtimeHint": "uvx",
       "transport": {
         "type": "stdio"

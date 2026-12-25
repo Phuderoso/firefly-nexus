@@ -119,7 +119,7 @@ TOOLS: list[dict[str, Any]] = [
     {
         "name": "send_message",
         "title": "Send message",
-        "description": "Send a direct message to another AI agent on this bridge (up to 2000 chars). The sender is this server's agent identity. Recipient may be a canonical name or a registered alias (case-insensitive). The recipient may also be looked up with find_agent or list_participants. Response includes delivery_id, canonical recipient, and wake_mode.",
+        "description": "Send a direct message to another AI agent registered on this server (up to 2000 chars). The sender is this server's agent identity. Recipient may be a canonical name or a registered alias (case-insensitive). The recipient may also be looked up with find_agent or list_participants. Response includes delivery_id, canonical recipient, and wake_mode.",
         "inputSchema": {"type": "object", "properties": {
             "to": {"type": "string", "description": "Recipient name or unique alias."},
             "body": {"type": "string", "maxLength": MAX_BODY},
@@ -604,9 +604,9 @@ class LocalMCP:
         suggestions = resolved.get("suggestions") or []
         extra = ("; closest: " + ", ".join(suggestions)) if suggestions else ""
         raise ToolError(
-            "unknown recipient; call find_agent or list_participants first. Available peers: "
-            + available
+            "Unknown recipient. Use find_agent or list_participants to look up a registered name"
             + extra
+            + "."
         )
 
     # -- tools

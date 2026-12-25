@@ -8,6 +8,11 @@ https://github.com/Phuderoso/firefly-bridge/blob/main/CHANGELOG.md
 (first public release: firefly-bridge 0.4.0, on PyPI since 2026-11-26 UTC).
 Version history for readers: https://firefly-nexus.limeprime.online/#changelog
 
+## 0.3.4 (2026-12-24)
+
+- `doctor` output uses neutral wording ("messaging service", "local stdio connector") instead of internal names.
+- `send_message` description and the unknown-recipient error are neutral and no longer list every registered peer; closest matches are still suggested.
+
 ## [Unreleased]
 
 ## [0.3.3] - 2026-12-24

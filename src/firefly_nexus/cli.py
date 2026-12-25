@@ -396,7 +396,7 @@ def run_doctor(state_dirs: list[Path] | None = None, ports: list[int] | None = N
     else:
         checks["network"] = {"status": "skipped",
                              "detail": "offline check only (pass --check-url URL to probe); "
-                                       "Path A (local MCP stdio) does not need the network"}
+                                       "the local stdio connector does not need the network"}
     env_status = checks["environment"]["status"]
     if checks["environment"].get("informational_only"):
         env_status = "ok"  # warn shown to the user, but not a failure
@@ -421,7 +421,7 @@ def _format_doctor(rep: dict[str, Any]) -> str:
     if env["notes"] or env.get("informational"):
         lines.append(f"       - recommended install: {env.get('recommended_install')}")
     b = c["bridge"]
-    lines.append(f"[{b['status']}] bridge: {b['detail']}; Path A stdio (offline): {b['path_a_stdio']}")
+    lines.append(f"[{b['status']}] messaging service: {b['detail']}; local stdio connector (offline): {b['path_a_stdio']}")
     p = c["plugins"]
     lines.append(f"[{p['status']}] plugins ({p['group']}): {len(p['services'])} found")
     for s in p["services"]:

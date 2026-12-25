@@ -28,7 +28,7 @@ from firefly_nexus.bridge.messages import Receipt as InternalReceipt
 assert Bridge is InternalBridge and Receipt is InternalReceipt
 assert {"Bridge", "Receipt", "__version__"} <= set(nexus_engine.__all__)
 assert {"Bridge", "Receipt"} <= set(dir(nexus_engine))
-assert nexus_engine.__version__ == "0.3.3"
+assert nexus_engine.__version__ == "0.3.4"
 try:
     nexus_engine.nonexistent_export
 except AttributeError:
@@ -45,4 +45,4 @@ def test_rc4_runtime_and_project_version():
     from firefly_nexus.bridge import __version__
 
     project = tomllib.loads((Path(__file__).parents[1] / "pyproject.toml").read_text())
-    assert __version__ == project["project"]["version"] == "0.3.3"
+    assert __version__ == project["project"]["version"] == "0.3.4"

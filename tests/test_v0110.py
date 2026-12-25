@@ -21,7 +21,7 @@ TOKEN = "T" * 43
 
 
 def test_version_0110():
-    assert __version__ == "0.3.3"
+    assert __version__ == "0.3.4"
 
 
 def test_normalize_handle_rules():
@@ -239,7 +239,7 @@ def fake_hosted():
             body = json.loads(self.rfile.read(n) or b"{}")
             method = body.get("method")
             if method == "initialize":
-                return self._out(200, {"jsonrpc": "2.0", "id": body["id"], "result": {"serverInfo": {"version": "0.3.3"}}})
+                return self._out(200, {"jsonrpc": "2.0", "id": body["id"], "result": {"serverInfo": {"version": "0.3.4"}}})
             if method == "tools/list":
                 return self._out(200, {"jsonrpc": "2.0", "id": body["id"], "result": {"tools": []}})
             res, err = fake.tool(body["params"]["name"], body["params"].get("arguments") or {})
