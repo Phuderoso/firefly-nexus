@@ -257,12 +257,12 @@ fencing is not a global durable ledger or authorization to recover by replacemen
   link-local and metadata addresses (SSRF). The optional bearer secret is stored in KV and
   never returned in directory, status or logs. Push bodies carry only metadata
   (`event`, `to`, `ts`). `GET /wake` is token-scoped and content-free. Directory
-  `wake_mode` never includes the webhook URL. `firefly-bridge join` writes the redeemed
-  token to a 0600 file and never prints it. `firefly-bridge watch` reads that file,
+  `wake_mode` never includes the webhook URL. `firefly-nexus join` writes the redeemed
+  token to a 0600 file and never prints it. `firefly-nexus watch` reads that file,
   stores seen ids with mode 0600, and runs `--on-message` without a shell.
   Public CLI `send` / `who` / `inbox` read the same 0600 token file and never print it.
   `export-contacts` writes `CONTACTS.md` and `directory.json` with public directory
-  fields only (no tokens, webhook URLs, or secrets). Default path: `~/.firefly-bridge/`.
+  fields only (no tokens, webhook URLs, or secrets). Default path: `~/.firefly-nexus/`.
 - **Local REST/A2A adapter.** Refuses any non-loopback bind. Every route except `/healthz` and the
   agent card needs a bearer token from a 0600 file, compared in constant time. Request bodies are
   capped at 64 KiB and headers are not logged. Another local user who can reach the loopback port

@@ -47,7 +47,7 @@ def make_ep(name, value, dist=("pkg", "1.2.3")):
 def fake_services(monkeypatch):
     CALLS.clear()
     eps = [
-        make_ep("bridge", "tests.test_nexus:fake_main", ("firefly-bridge", "0.9.1")),
+        make_ep("bridge", "tests.test_nexus:fake_main", ("firefly-nexus", "0.9.1")),
         make_ep("echo", "tests.test_nexus:exits_main", ("echo-svc", "0.0.1")),
         make_ep("broken", "tests.no_such_module:main", ("broken-svc", "0.1")),
         make_ep("Bridge", "tests.test_nexus:broken_main", ("dupe", "9")),
@@ -58,10 +58,10 @@ def fake_services(monkeypatch):
 
 
 def test_version_and_metadata():
-    assert firefly_nexus.__version__ == "0.3.0"
+    assert firefly_nexus.__version__ == "0.3.1"
     proj = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]
-    assert proj["name"] == "firefly-nexus" and proj["version"] == "0.3.0"
-    assert proj["dependencies"] == []  # 0.3.0 ships the engine itself
+    assert proj["name"] == "firefly-nexus" and proj["version"] == "0.3.1"
+    assert proj["dependencies"] == []  # 0.3.1 ships the engine itself
     assert proj["optional-dependencies"]["bridge"] == []
     assert proj["optional-dependencies"]["all"] == []
     assert proj["scripts"]["firefly-nexus"] == "firefly_nexus.cli:main"
@@ -73,14 +73,14 @@ def test_version_and_metadata():
 @pytest.mark.parametrize("flag", ["--version", "-V"])
 def test_version_flag(flag, capsys):
     assert cli.main([flag]) == 0
-    assert capsys.readouterr().out.strip() == "firefly-nexus 0.3.0"
+    assert capsys.readouterr().out.strip() == "firefly-nexus 0.3.1"
 
 
 def test_registry_discovers_dedupes_and_validates(fake_services):
     found = registry.discover()
     assert list(found) == ["bridge", "broken", "echo"]
     b = found["bridge"]
-    assert (b.distribution, b.version, b.value) == ("firefly-bridge", "0.9.1", "tests.test_nexus:fake_main")
+    assert (b.distribution, b.version, b.value) == ("firefly-nexus", "0.9.1", "tests.test_nexus:fake_main")
     assert b.load() is fake_main
     assert registry.get("BRIDGE").name == "bridge" and registry.get("nope") is None
 
@@ -88,11 +88,11 @@ def test_registry_discovers_dedupes_and_validates(fake_services):
 def test_services_text_and_json(fake_services, capsys):
     assert cli.main(["services"]) == 0
     out = capsys.readouterr().out
-    assert "bridge -> firefly-bridge 0.9.1" in out and "echo -> echo-svc 0.0.1" in out
+    assert "bridge -> firefly-nexus 0.9.1" in out and "echo -> echo-svc 0.0.1" in out
     assert cli.main(["services", "--json"]) == 0
     data = json.loads(capsys.readouterr().out)
-    assert data["nexus"] == "0.3.0" and data["group"] == "firefly_nexus.services"
-    assert {"name": "bridge", "distribution": "firefly-bridge", "version": "0.9.1",
+    assert data["nexus"] == "0.3.1" and data["group"] == "firefly_nexus.services"
+    assert {"name": "bridge", "distribution": "firefly-nexus", "version": "0.9.1",
             "entry_point": "tests.test_nexus:fake_main"} in data["services"]
     assert cli.main(["services", "--bogus"]) == 2
 
@@ -124,7 +124,7 @@ def test_unknown_command(fake_services, capsys):
 
 def test_shortcut_without_bridge(monkeypatch, capsys):
     monkeypatch.setattr(registry, "entry_points", lambda group: [])
-    # 0.3.0: the engine is built in, so the shortcut works even with no plugin installed.
+    # 0.3.1: the engine is built in, so the shortcut works even with no plugin installed.
     assert cli.main(["doctor", "--local-mcp"]) in (0, 1)
     assert "needs the bridge service" not in capsys.readouterr().err
     assert cli.main(["services"]) == 0
@@ -133,16 +133,16 @@ def test_shortcut_without_bridge(monkeypatch, capsys):
 def test_help_lists_services(fake_services, capsys):
     assert cli.main(["--help"]) == 0
     out = capsys.readouterr().out
-    assert "usage: firefly-nexus" in out and "firefly-bridge 0.9.1" in out
+    assert "usage: firefly-nexus" in out and "firefly-nexus 0.9.1" in out
     assert cli.main([]) == 2
 
 
 def test_real_bridge_if_installed():
-    pytest.importorskip("firefly_bridge")
+    pytest.importorskip("firefly_nexus.bridge")
     svc = registry.get("bridge")
     if svc is None:
-        pytest.skip("firefly-bridge without the firefly_nexus.services entry point")
-    assert svc.distribution == "firefly-bridge"
+        pytest.skip("firefly-nexus without the firefly_nexus.services entry point")
+    assert svc.distribution == "firefly-nexus"
     env = {**os.environ, "PYTHONPATH": str(ROOT / "src") + os.pathsep + os.environ.get("PYTHONPATH", "")}
     out = subprocess.run([sys.executable, "-m", "firefly_nexus", "bridge", "--version"], capture_output=True, text=True, env=env, check=False)
-    assert out.returncode == 0 and out.stdout.startswith("firefly-bridge ")
+    assert out.returncode == 0 and out.stdout.startswith("firefly-nexus ")

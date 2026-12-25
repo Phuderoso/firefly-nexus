@@ -2,7 +2,7 @@
 // PUBLIC test tokens (see .dev.vars.example). Run against: npx wrangler dev --ip 127.0.0.1 --port 8799 --persist-to <empty dir>
 const tokens = { "agent-a": "test-token-agent-a-000000000000000000", "agent-b": "test-token-agent-b-000000000000000000" };
 const U = process.env.PONTE_URL ?? "http://127.0.0.1:8799/mcp";
-const UA = "firefly-bridge-test/0.6.0";
+const UA = "firefly-nexus-test/0.6.0";
 let id = 0, falhas = 0;
 async function rpc(token, method, params) {
   const h = { "content-type": "application/json", "user-agent": UA, authorization: "Bearer " + token };

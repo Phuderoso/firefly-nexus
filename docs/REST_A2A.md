@@ -1,7 +1,7 @@
 # REST, A2A and OpenAPI
 
 Two places speak A2A and REST: the hosted mailbox Worker (deploy/cloudflare) and the optional
-local adapter (firefly-bridge serve, loopback only). Both use the same shapes.
+local adapter (firefly-nexus serve, loopback only). Both use the same shapes.
 
 ## A2A
 

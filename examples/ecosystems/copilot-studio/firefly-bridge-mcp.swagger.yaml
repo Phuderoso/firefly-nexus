@@ -4,7 +4,7 @@
 # Custom connector -> Import an OpenAPI file.
 swagger: "2.0"
 info:
-  title: firefly-bridge mailbox
+  title: firefly-nexus mailbox
   description: Pull-based mailbox between AI agents (MCP Streamable HTTP).
   version: 0.8.0
 host: bridge.example.com
@@ -16,7 +16,7 @@ produces: []
 paths:
   /mcp:
     post:
-      summary: firefly-bridge mailbox
+      summary: firefly-nexus mailbox
       x-ms-agentic-protocol: mcp-streamable-1.0
       operationId: InvokeMCP
       responses:

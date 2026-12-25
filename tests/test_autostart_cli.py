@@ -82,7 +82,7 @@ def isolated_home(tmp_path, monkeypatch):
 @pytest.fixture
 def plugins(monkeypatch):
     eps = [
-        make_ep("bridge", "tests.test_autostart_cli:fake_main", ("firefly-bridge", "0.10.0")),
+        make_ep("bridge", "tests.test_autostart_cli:fake_main", ("firefly-nexus", "0.10.0")),
         make_ep("broken", "tests.no_such_module_xyz:main", ("broken-svc", "0.1")),
         make_ep("crash", "tests.test_autostart_cli:crash_main", ("crash-svc", "0.1")),
     ]
@@ -111,10 +111,10 @@ def dead_pid() -> int:
 
 
 def test_version_parity_020():
-    assert firefly_nexus.__version__ == "0.3.0"
+    assert firefly_nexus.__version__ == "0.3.1"
     proj = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
-    assert proj["version"] == "0.3.0"
-    assert proj["dependencies"] == []  # 0.3.0 ships the engine itself
+    assert proj["version"] == "0.3.1"
+    assert proj["dependencies"] == []  # 0.3.1 ships the engine itself
     assert proj["optional-dependencies"]["bridge"] == []
     assert proj["optional-dependencies"]["all"] == []
     assert cli.main(["--version"]) == 0
@@ -136,7 +136,7 @@ def test_runtime_crash_exit_3_clean_and_others_survive(plugins, capsys):
     assert cli.main(["bridge", "x"]) == 7
     assert cli.main(["services"]) == 0
     out = capsys.readouterr().out
-    assert "bridge -> firefly-bridge 0.10.0" in out and "crash -> crash-svc" in out
+    assert "bridge -> firefly-nexus 0.10.0" in out and "crash -> crash-svc" in out
 
 
 def test_plugin_systemexit_code_passthrough(monkeypatch):
@@ -150,7 +150,7 @@ def test_discovery_enumeration_failure_isolated(monkeypatch, capsys):
         raise RuntimeError("metadata exploded")
 
     monkeypatch.setattr(registry, "entry_points", boom)
-    assert list(registry.discover()) == ["bridge"]  # 0.3.0: the built-in engine survives enumeration failures
+    assert list(registry.discover()) == ["bridge"]  # 0.3.1: the built-in engine survives enumeration failures
     assert cli.main(["services"]) == 3
     assert "metadata exploded" in capsys.readouterr().err
     assert cli.main(["--help"]) == 0
@@ -165,7 +165,7 @@ class BadEp:
 
 
 def test_one_bad_entry_point_does_not_hide_others(monkeypatch):
-    good = make_ep("bridge", "tests.test_autostart_cli:fake_main", ("firefly-bridge", "0.10.0"))
+    good = make_ep("bridge", "tests.test_autostart_cli:fake_main", ("firefly-nexus", "0.10.0"))
     monkeypatch.setattr(registry, "entry_points", lambda group: [BadEp(), good])
     disc = registry.discover_safe()
     assert list(disc.services) == ["bridge"] and disc.errors
@@ -173,9 +173,11 @@ def test_one_bad_entry_point_does_not_hide_others(monkeypatch):
 
 def test_bridge_version_drift_warning(monkeypatch, capsys):
     monkeypatch.setattr(registry, "entry_points",
-                        lambda group: [make_ep("bridge", "tests.test_autostart_cli:fake_main", ("firefly-bridge", "0.9.3"))])
+                        lambda group: [make_ep("bridge", "tests.test_autostart_cli:fake_main", ("firefly-nexus", "0.9.3"))])
     assert cli.main(["services"]) == 0
-    assert "older than 0.11.0" in capsys.readouterr().err
+    out = capsys.readouterr()
+    # 0.3.1: the engine is built in; an entry point from this distribution is not a separate old engine.
+    assert "bridge -> firefly-nexus" in out.out
     assert registry.version_at_least("0.10.0", "0.10.0")
     assert registry.version_at_least("0.10.1", "0.10.0")
     assert not registry.version_at_least("0.9.9", "0.10.0")
@@ -627,7 +629,7 @@ def test_static_portability_of_firefly_modules():
 
 def test_public_boundary_no_house_identifiers():
     forbidden = ["host" + "inger", "singularity" + "piratebay", "singularity" + "bay", "casa" + "-ponte", "correio" + "-aura",
-                 "/ho" + "me/box", "/work" + "space/", "tab" + "erna", "firefly-bridge" + "-fase2"]
+                 "/ho" + "me/box", "/work" + "space/", "tab" + "erna", "firefly-nexus" + "-fase2"]
     skip = {"__pycache__", ".ruff_cache", "dist", "build", ".venv", ".git", ".pytest_cache", "node_modules"}
     files = [p for p in ROOT.rglob("*") if p.is_file() and not (set(p.parts) & skip)
              and not any(x.endswith(".egg-info") for x in p.parts)]

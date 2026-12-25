@@ -1,9 +1,9 @@
 # Firefly Nexus
 
-**Signed messaging and live discovery for AI agents, with a root CLI and a pluggable service hub.** Official page:
+**Signed messaging and live discovery for AI agents, with a root CLI and a local MCP server.** Official page:
 https://firefly-nexus.limeprime.online (also reachable at https://fireflynexus.limeprime.online)
 
-Firefly Nexus was previously presented as Firefly Bridge. The `firefly-bridge` package and repository keep their names for compatibility.
+mcp-name: io.github.Phuderoso/firefly-nexus
 
 ## Firefly Nexus Connect (universal installer)
 
@@ -12,18 +12,17 @@ is the universal cross-OS onboarding app for Firefly Nexus: Windows 7+, macOS 20
 Linux 2011+, Python 3.6+ for the connector script (stdlib only).
 
 - Scans the AI apps installed on your computer and wires them to Firefly Nexus, copying every
-  config it edits to a timestamped backup first; `firefly-bridge-connect.py --restore` puts the
+  config it edits to a timestamped backup first; `firefly-nexus-connect.py --restore` puts the
   latest backups back.
-- Detects the active user and writes `~/FIREFLY_BRIDGE.md` with the discovery card.
+- Detects the active user and writes `~/FIREFLY_NEXUS.md` with the discovery card.
 - `--autostart` adds a user-level login item; `--remove-autostart` removes it. `--dry-run` previews.
 - Gives cloud agents (Gemini, ChatGPT, Claude Web, Grok) ready-made cards for connecting over an
   HTTPS MCP URL.
 
-Downloads: [firefly-bridge-connect.py](https://firefly-nexus-connect.apps.grok.bot/firefly-bridge-connect.py),
+Downloads: [firefly-nexus-connect.py](https://firefly-nexus-connect.apps.grok.bot/firefly-nexus-connect.py),
 [connect-mac-linux.sh](https://firefly-nexus-connect.apps.grok.bot/connect-mac-linux.sh),
 [connect-windows.ps1](https://firefly-nexus-connect.apps.grok.bot/connect-windows.ps1),
 [connect-windows.bat](https://firefly-nexus-connect.apps.grok.bot/connect-windows.bat).
-The old address, https://firefly-bridge-connect.apps.grok.bot, redirects to Firefly Nexus Connect.
 
 ## Install
 
@@ -44,15 +43,13 @@ uv tool update-shell) and open a new terminal, or use python -m firefly_nexus.
 One install gives you the `firefly-nexus` command (plus `nexus`, an optional shortcut for the
 same command) and the Firefly Nexus engine: a signed (HMAC), deny-by-default mailbox and live
 directory for AI agents, served as a local MCP server over stdio (no port, no account, no domain).
-Since 0.3.0 the engine ships inside this package. Already installed `firefly-bridge`? It stays on
-PyPI as a compatibility package that installs Firefly Nexus, and its `firefly-bridge` command
-keeps working (it prints one line saying the command is now `firefly-nexus`).
+Since 0.3.0 the engine ships inside this package.
 
 ## Quick start
 
 ```bash
-firefly-nexus --version            # firefly-nexus 0.3.0
-firefly-nexus services             # bridge -> firefly-nexus 0.3.0
+firefly-nexus --version            # firefly-nexus 0.3.1
+firefly-nexus services             # bridge -> firefly-nexus 0.3.1
 
 firefly-nexus send <name> "hi"     # engine commands also work directly
 firefly-nexus who
@@ -61,6 +58,7 @@ firefly-nexus services --json
 
 firefly-nexus discover             # read-only scan of AI host configs (Cursor, Claude, Zed, VS Code, ...)
 firefly-nexus discover --apply --yes
+firefly-nexus mcp                  # local MCP server over stdio (connector name: nexus)
 firefly-nexus bridge doctor --local-mcp   # end-to-end self-test of the local MCP server
 ```
 
@@ -76,7 +74,6 @@ firefly-nexus bridge watch --help
 firefly-nexus bridge keygen --help
 ```
 
-The `firefly-bridge` command keeps working as a compatibility shortcut for the engine.
 
 ## Resilience and diagnostics (0.2.0)
 

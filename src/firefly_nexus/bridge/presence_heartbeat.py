@@ -8,7 +8,7 @@ state comes from a local turn marker, never from a model.
 
 Files in ``<directory>/`` (directory must already exist)::
 
-    <slug(name)>.json   read by ``firefly_bridge.presence.read_state_file``
+    <slug(name)>.json   read by ``firefly_nexus.bridge.presence.read_state_file``
         {"name": "peerb", "ts": 1763130000.0, "state": "busy", "task": "draft notes", "v": 1}
     <slug(name)>.turn   internal marker (0600); presence() does not read it
         {"state": "busy", "ts": 1763130000.0, "task": "draft notes", "v": 1}

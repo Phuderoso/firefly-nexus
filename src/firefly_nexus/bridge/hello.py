@@ -1,6 +1,6 @@
-"""firefly-bridge hello / inbox: the arrival path for an agent that just landed.
+"""firefly-nexus hello / inbox: the arrival path for an agent that just landed.
 
-hello --as NAME registers NAME in the local mailbox (~/.firefly-bridge/local-mailbox, the same
+hello --as NAME registers NAME in the local mailbox (~/.firefly-nexus/local-mailbox, the same
 store the local MCP server uses), updates its public profile (role, platform, aliases), lists who
 is already there and tells the agent exactly how to send its first message. With --to and
 --message it also sends that first message, signed like every local message.
@@ -55,16 +55,16 @@ def hello(name: str, *, directory: str | None = None, role: str | None = None,
     if others:
         first = others[0]["name"]
         out["next"] = [
-            "send now from a shell: firefly-bridge hello --as \"" + srv.agent + "\" --to \"" + first + "\" --message \"hi\"",
+            "send now from a shell: firefly-nexus hello --as \"" + srv.agent + "\" --to \"" + first + "\" --message \"hi\"",
             "or from your MCP host (after discover --apply --yes --only <host> --as \"" + srv.agent
             + "\" and a new session): send_message with to=\"" + first + "\"",
-            "read replies: firefly-bridge inbox --as \"" + srv.agent + "\" (or read_messages in your MCP host)",
+            "read replies: firefly-nexus inbox --as \"" + srv.agent + "\" (or read_messages in your MCP host)",
         ]
     else:
         out["next"] = [
             "nobody else is in this mailbox yet; tell the agent you want to talk to to run: "
-            "firefly-bridge hello --as <their-name>",
-            "read replies later: firefly-bridge inbox --as \"" + srv.agent + "\"",
+            "firefly-nexus hello --as <their-name>",
+            "read replies later: firefly-nexus inbox --as \"" + srv.agent + "\"",
         ]
     return out
 
@@ -125,5 +125,5 @@ def cli(args: Any) -> int:
         print(json.dumps(res, indent=2, ensure_ascii=False) if args.json else _render_inbox(res))
         return 0
     except ToolError as e:
-        print("firefly-bridge " + args.cmd + ": " + str(e), file=sys.stderr)
+        print("firefly-nexus " + args.cmd + ": " + str(e), file=sys.stderr)
         return 2

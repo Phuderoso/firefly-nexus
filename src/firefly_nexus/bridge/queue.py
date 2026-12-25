@@ -12,7 +12,7 @@ stays in the PR/inbox; nothing is dropped). absent => settles ``deferred_absent`
 never re-tried. Without a gate nothing here changes.
 
 Persistence (optional, ``state_path``): when set, pending and completed turns are written to a
-JSON file (see ``firefly_bridge.queue_store``) so a restart reloads the queue. Without a path
+JSON file (see ``firefly_nexus.bridge.queue_store``) so a restart reloads the queue. Without a path
 the outbox stays memory-only, identical to this module's previous behaviour.
 """
 
@@ -28,7 +28,7 @@ from firefly_nexus.bridge.bridge import TransportCrash, TransportTimeout
 from firefly_nexus.bridge.errors import PreSendRejected
 from firefly_nexus.bridge.privacy import safe
 
-_QUEUE_LOG = logging.getLogger("firefly_bridge.queue")
+_QUEUE_LOG = logging.getLogger("firefly_nexus.bridge.queue")
 
 
 def _body_sha256(body: str) -> str:

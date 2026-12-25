@@ -7,7 +7,7 @@ unless a single agent's config sets it.
 
 ## Envelope
 
-Canal/wake bodies are parsed by `firefly_bridge.wake_envelope.parse_wake_envelope`.
+Canal/wake bodies are parsed by `firefly_nexus.bridge.wake_envelope.parse_wake_envelope`.
 
 | `kind` | Meaning |
 | --- | --- |

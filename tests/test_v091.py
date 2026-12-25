@@ -35,9 +35,9 @@ def pair(tmp_path):
 
 
 def test_version_everywhere():
-    assert __version__ == "0.3.0"
+    assert __version__ == "0.3.1"
     proj = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]
-    assert proj["version"] == "0.3.0"
+    assert proj["version"] == "0.3.1"
     assert tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["name"] == "firefly-nexus"
 
 
@@ -46,7 +46,7 @@ def test_cli_version_flag(flag, capsys):
     with pytest.raises(SystemExit) as e:
         main([flag])
     assert e.value.code == 0
-    assert capsys.readouterr().out.strip() == "firefly-nexus 0.3.0"
+    assert capsys.readouterr().out.strip() == "firefly-nexus 0.3.1"
 
 
 def test_cli_prog_is_hyphenated(capsys):
@@ -57,7 +57,7 @@ def test_cli_prog_is_hyphenated(capsys):
 
 def test_module_version_subprocess():
     out = subprocess.run([sys.executable, "-m", "firefly_nexus.bridge", "-V"], capture_output=True, text=True, cwd=ROOT)
-    assert out.returncode == 0 and out.stdout.strip() == "firefly-nexus 0.3.0"
+    assert out.returncode == 0 and out.stdout.strip() == "firefly-nexus 0.3.1"
 
 
 def test_nexus_entry_point_and_homepage():
@@ -162,7 +162,7 @@ def test_verify_envelope_msgsig_text(pair, tmp_path, monkeypatch):
     _, alice, _ = pair
     kf = generate_key_file(tmp_path / "k" / "hmac.key")
     text = sign_text(load_key(kf), prefix="agent-a: ", sender="agent-a", session_id="s1", message_id="id_1", body="hi")
-    monkeypatch.setenv("FIREFLY_BRIDGE_KEY_FILE", str(kf))
+    monkeypatch.setenv("FIREFLY_NEXUS_KEY_FILE", str(kf))
     _, v = _call(alice, "verify_envelope", {"text": text})
     assert v["valid"] is True and v["mode"] == "msgsig"
     _, v2 = _call(alice, "verify_envelope", {"text": text.replace("hi", "ho", 1)})
@@ -173,7 +173,7 @@ def test_doctor_tool(pair):
     d, alice, bob = pair
     _call(alice, "send_message", {"to": "bob", "body": "x"})
     res, doc = _call(bob, "doctor")
-    assert not res["isError"] and doc["ok"] is True and doc["version"] == "0.3.0"
+    assert not res["isError"] and doc["ok"] is True and doc["version"] == "0.3.1"
     assert doc["signing"]["alg"] == "hmac-sha256" and doc["messages"]["verified"] == 1 and doc["messages"]["failed"] == 0
     assert "verify_envelope" in doc["tools"] and "body" not in json.dumps(doc["messages"])
     if os.name == "posix":
@@ -193,7 +193,7 @@ def test_resolve_command_is_absolute():
 def test_resolve_command_prefers_interpreter_sibling(tmp_path, monkeypatch):
     bindir = tmp_path / "venv" / "bin"
     bindir.mkdir(parents=True)
-    exe = bindir / ("firefly-bridge.exe" if os.name == "nt" else "firefly-bridge")
+    exe = bindir / ("firefly-nexus.exe" if os.name == "nt" else "firefly-nexus")
     exe.write_text("#!/bin/sh\n")
     exe.chmod(0o755)
     monkeypatch.setattr(sys, "executable", str(bindir / "python"))
@@ -211,10 +211,10 @@ def test_apply_writes_absolute_path(tmp_path, monkeypatch):
     cfg = home / ".cursor" / "mcp.json"
     cfg.parent.mkdir(parents=True)
     cfg.write_text("{}")
-    monkeypatch.setattr(discover, "resolve_command", lambda: ["/opt/venv/bin/firefly-bridge", "mcp"])
+    monkeypatch.setattr(discover, "resolve_command", lambda: ["/opt/venv/bin/firefly-nexus", "mcp"])
     discover.apply(home, yes=True)
     entry = json.loads(cfg.read_text())["mcpServers"]["nexus"]
-    assert entry["command"] == "/opt/venv/bin/firefly-bridge" and entry["args"] == ["mcp"]
+    assert entry["command"] == "/opt/venv/bin/firefly-nexus" and entry["args"] == ["mcp"]
 
 
 ZED_JSONC = """// Zed settings
@@ -248,7 +248,7 @@ def test_zed_jsonc_discovered_and_applied(tmp_path, monkeypatch):
     assert z["status"] == "found" and z["jsonc"] is True and z["servers"] == ["other"]
     steps = [s for s in discover.plan(list(rows.values()), home) if s["host"] == "zed"]
     assert "JSONC" in steps[0]["action"]
-    monkeypatch.setattr(discover, "resolve_command", lambda: ["/abs/firefly-bridge", "mcp"])
+    monkeypatch.setattr(discover, "resolve_command", lambda: ["/abs/firefly-nexus", "mcp"])
     res = discover.apply(home, yes=True)
     changed = [c for c in res["changed"] if c["host"] == "zed"]
     assert changed and Path(changed[0]["backup"]).read_text() == ZED_JSONC
@@ -257,6 +257,6 @@ def test_zed_jsonc_discovered_and_applied(tmp_path, monkeypatch):
     assert text.startswith(ZED_JSONC.split("{", 1)[0])
     data, _ = discover.load_config_text(text)
     assert data["theme"] == "One Dark" and "other" in data["context_servers"]
-    assert data["context_servers"]["nexus"]["command"] == "/abs/firefly-bridge"
+    assert data["context_servers"]["nexus"]["command"] == "/abs/firefly-nexus"
     again = {r["host"]: r for r in discover.scan(home)}["zed"]
-    assert again["has_firefly_bridge"] is True
+    assert again["has_nexus"] is True

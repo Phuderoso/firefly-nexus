@@ -1,4 +1,4 @@
-"""OAuth 2.1 client helpers for a firefly-bridge mailbox Worker (0.8.0).
+"""OAuth 2.1 client helpers for a firefly-nexus mailbox Worker (0.8.0).
 
 Covers the loop remote-MCP clients (Claude, ChatGPT connectors, Cursor, VS Code, Gemini CLI)
 run against the Worker: RFC 9728 protected-resource discovery -> RFC 8414 authorization
@@ -6,7 +6,7 @@ server metadata -> RFC 7591 dynamic client registration -> authorization code wi
 -> token -> refresh with rotation -> RFC 7009 revocation. Standard library only.
 
 Tokens are written to 0600 JSON files and never printed. The access token is an ordinary
-mailbox bearer token, so "firefly-bridge mailbox --token-file tokens.json" works with it.
+mailbox bearer token, so "firefly-nexus mailbox --token-file tokens.json" works with it.
 """
 
 from __future__ import annotations
@@ -89,7 +89,7 @@ def discover(mcp_url: str) -> dict:
         "POST", mcp_url,
         data=json.dumps({"jsonrpc": "2.0", "id": 1, "method": "initialize",
                          "params": {"protocolVersion": "2025-06-18", "capabilities": {},
-                                    "clientInfo": {"name": "firefly-bridge-oauth", "version": "1"}}}).encode(),
+                                    "clientInfo": {"name": "firefly-nexus-oauth", "version": "1"}}}).encode(),
         headers={"Content-Type": "application/json", "Accept": "application/json, text/event-stream"},
     )
     wa = parse_www_authenticate(headers.get("www-authenticate"))
@@ -107,7 +107,7 @@ def discover(mcp_url: str) -> dict:
             "protected_resource": prm, "authorization_server": asm}
 
 
-def register(asm: dict, redirect_uris: list[str], *, client_name: str = "firefly-bridge CLI") -> dict:
+def register(asm: dict, redirect_uris: list[str], *, client_name: str = "firefly-nexus CLI") -> dict:
     st, reg = _json("POST", asm["registration_endpoint"], {
         "client_name": client_name, "redirect_uris": redirect_uris,
         "grant_types": ["authorization_code", "refresh_token"], "response_types": ["code"],
@@ -190,7 +190,7 @@ def catch_redirect(redirect_uri: str, *, timeout: float = 300.0) -> dict:
             self.send_response(200)
             self.send_header("Content-Type", "text/plain; charset=utf-8")
             self.end_headers()
-            self.wfile.write(b"firefly-bridge: authorization received. You can close this tab.\n")
+            self.wfile.write(b"firefly-nexus: authorization received. You can close this tab.\n")
 
     srv = HTTPServer((u.hostname, u.port or 80), H)
     srv.timeout = timeout

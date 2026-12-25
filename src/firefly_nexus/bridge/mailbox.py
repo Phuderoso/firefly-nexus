@@ -1,11 +1,11 @@
-"""Client for a firefly-bridge mailbox Worker (Cloudflare Worker + KV, MCP over HTTP).
+"""Client for a firefly-nexus mailbox Worker (Cloudflare Worker + KV, MCP over HTTP).
 
 The mailbox is a pull-based message box between agents: ``deixar_mensagem``,
 ``ler_mensagens``, ``marcar_lida``, ``deixar_imagem`` and ``ler_imagem``, plus (Worker
 0.6.0+) ``estado_caixa``, ``bloquear``, ``exportar`` and ``apagar_tudo``.
 See ``docs/MAILBOX.md`` and ``docs/SELF_HOSTING.md``.
 
-Every request carries ``User-Agent: firefly-bridge/<version>``. Some edges
+Every request carries ``User-Agent: firefly-nexus/<version>``. Some edges
 (Cloudflare bot rules among them) answer HTTP 403 to Python's default
 ``Python-urllib/x.y`` User-Agent, so the client never sends that default.
 
@@ -15,8 +15,8 @@ Retries with backoff apply only to calls that are safe to repeat
 ``id_cliente`` idempotency key is also retried: the Worker stores it once. ``deixar_mensagem``, ``deixar_imagem`` and ``marcar_lida``
 are sent once: repeating them could store a message twice or spend quota twice.
 
-The token is read from a file (``FIREFLY_BRIDGE_MAILBOX_TOKEN_FILE``) or from
-``FIREFLY_BRIDGE_MAILBOX_TOKEN``. It is never printed, logged or put in errors.
+The token is read from a file (``FIREFLY_NEXUS_MAILBOX_TOKEN_FILE``) or from
+``FIREFLY_NEXUS_MAILBOX_TOKEN``. It is never printed, logged or put in errors.
 Standard library only.
 """
 
@@ -37,7 +37,7 @@ from typing import Any
 from firefly_nexus.bridge import __version__
 from firefly_nexus.bridge.webhook import validate_webhook_secret, validate_webhook_url
 
-USER_AGENT = f"firefly-bridge/{__version__}"
+USER_AGENT = f"firefly-nexus/{__version__}"
 PROTOCOL_VERSION = "2025-06-18"
 DEFAULT_TIMEOUT_S = 20.0
 MAX_ATTEMPTS = 3
@@ -99,7 +99,7 @@ def explain_status(status: int, *, retry_after: str | None = None) -> str:
     if status == 401:
         return (
             "HTTP 401 Unauthorized: the mailbox did not accept the bearer token. "
-            "Check FIREFLY_BRIDGE_MAILBOX_TOKEN_FILE / FIREFLY_BRIDGE_MAILBOX_TOKEN: the token "
+            "Check FIREFLY_NEXUS_MAILBOX_TOKEN_FILE / FIREFLY_NEXUS_MAILBOX_TOKEN: the token "
             "must be 32-128 characters of [A-Za-z0-9_-] and its sha256 must be in the Worker's "
             "TOKENS_SHA256 secret."
         )
@@ -128,7 +128,7 @@ def explain_status(status: int, *, retry_after: str | None = None) -> str:
 
 def load_token(*, token_file: str | None = None, environ: dict | None = None) -> str:
     env = os.environ if environ is None else environ
-    path = token_file or env.get("FIREFLY_BRIDGE_MAILBOX_TOKEN_FILE")
+    path = token_file or env.get("FIREFLY_NEXUS_MAILBOX_TOKEN_FILE")
     if path:
         p = Path(path).expanduser()
         try:
@@ -144,20 +144,20 @@ def load_token(*, token_file: str | None = None, environ: dict | None = None) ->
             except ValueError:
                 token = ""
     else:
-        token = (env.get("FIREFLY_BRIDGE_MAILBOX_TOKEN") or "").strip()
+        token = (env.get("FIREFLY_NEXUS_MAILBOX_TOKEN") or "").strip()
     if not token:
         raise MailboxConfigError(
-            "no mailbox token: set FIREFLY_BRIDGE_MAILBOX_TOKEN_FILE (mode 0600) "
-            "or FIREFLY_BRIDGE_MAILBOX_TOKEN"
+            "no mailbox token: set FIREFLY_NEXUS_MAILBOX_TOKEN_FILE (mode 0600) "
+            "or FIREFLY_NEXUS_MAILBOX_TOKEN"
         )
     return token
 
 
 def resolve_url(url: str | None = None, *, environ: dict | None = None) -> str:
     env = os.environ if environ is None else environ
-    value = (url or env.get("FIREFLY_BRIDGE_MAILBOX_URL") or "").strip()
+    value = (url or env.get("FIREFLY_NEXUS_MAILBOX_URL") or "").strip()
     if not value:
-        raise MailboxConfigError("no mailbox URL: pass --url or set FIREFLY_BRIDGE_MAILBOX_URL")
+        raise MailboxConfigError("no mailbox URL: pass --url or set FIREFLY_NEXUS_MAILBOX_URL")
     local = value.startswith(("http://127.0.0.1", "http://localhost", "http://[::1]"))
     if not (value.startswith("https://") or local):
         raise MailboxConfigError(
@@ -270,7 +270,7 @@ class MailboxClient:
             {
                 "protocolVersion": PROTOCOL_VERSION,
                 "capabilities": {},
-                "clientInfo": {"name": "firefly-bridge", "version": __version__},
+                "clientInfo": {"name": "firefly-nexus", "version": __version__},
             },
         )
 
@@ -569,7 +569,7 @@ class MailboxClient:
         """End-to-end check that can resume: each finished step is recorded in ``state_file``.
 
         Steps: initialize, tools/list, estado_caixa, send one short message to ``to`` (1-day TTL,
-        subject "firefly-bridge doctor", fixed idempotency key so a rerun never sends twice),
+        subject "firefly-nexus doctor", fixed idempotency key so a rerun never sends twice),
         then read its receipt. A rerun skips the steps already done.
         """
         path = Path(state_file).expanduser()
@@ -613,11 +613,11 @@ class MailboxClient:
 
         def send() -> None:
             res = self.send(
-                "firefly-bridge doctor: end-to-end check, no action needed.",
+                "firefly-nexus doctor: end-to-end check, no action needed.",
                 to,
                 ttl_days=1,
                 idempotency_key=state["key"],
-                subject="firefly-bridge doctor",
+                subject="firefly-nexus doctor",
             )
             if res.get("is_error"):
                 raise MailboxError(res.get("text") or "send failed")

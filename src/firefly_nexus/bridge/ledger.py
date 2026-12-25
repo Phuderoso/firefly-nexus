@@ -1,7 +1,7 @@
 """Local one-attempt receipt file (Generation 1 offline/mock prototype).
 
-Note: The unified daemon uses :class:`firefly_bridge.broker_store.BrokerStore`
-(SQLite) and standalone channel uses :class:`firefly_bridge.channel.ChannelLedger`.
+Note: The unified daemon uses :class:`firefly_nexus.bridge.broker_store.BrokerStore`
+(SQLite) and standalone channel uses :class:`firefly_nexus.bridge.channel.ChannelLedger`.
 This module is retained for backward compatibility with ``Bridge`` and ``prepare/send``.
 """
 

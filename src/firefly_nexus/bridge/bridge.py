@@ -1,6 +1,6 @@
 """Send policy (Generation 1 offline/mock prototype, deprecated for live use).
 
-For live and unified broker operations, use :class:`firefly_bridge.daemon.Daemon`
+For live and unified broker operations, use :class:`firefly_nexus.bridge.daemon.Daemon`
 (with ``adapter_mode="stock_grok"`` or ``"attested"``) and the ``channel`` CLI.
 One attempt. No session creation. No automatic resend.
 """

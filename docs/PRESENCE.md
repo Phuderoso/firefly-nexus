@@ -1,6 +1,6 @@
 # Channel presence/occupancy (dry-run decision layer)
 
-`firefly_bridge/presence.py` answers "may we knock on terminal X now?" before any wake/knock.
+`firefly_nexus.bridge/presence.py` answers "may we knock on terminal X now?" before any wake/knock.
 It is pure and read-only: injectable sources plus one reader for a small JSON heartbeat file.
 No process, socket, tmux, launchd, TUI or `--live` path. Wired only as a DRY-RUN `--presence` flag
 (`channel-knock` here; `wake_watch` on its own staged branch) that prints/logs the decision.
@@ -28,9 +28,9 @@ Several sources merge conservatively: any fresh `busy` → busy; else any `absen
    `sender_verified` yet (it is reserved for canal HMAC). A typed signature never counts.
 2. **Each VIP terminal writes its OWN heartbeat** (self-declared) from a passive hook it already runs.
    No writer daemon is shipped and none is installed on the Mac. Spec below; the pure helper is
-   `firefly_bridge/presence_heartbeat.py` (`build_heartbeat`, `write_heartbeat`: one call, no loop).
+   `firefly_nexus.bridge/presence_heartbeat.py` (`build_heartbeat`, `write_heartbeat`: one call, no loop).
 3. **Cadence 30 s, `max_age_s = 120`** (≈ 4 beats; configurable). Older → stale → unknown → deferred.
-4. **Re-try of a deferred wake has ONE owner: the queue** (`firefly_bridge.queue`, `BusyRefused`
+4. **Re-try of a deferred wake has ONE owner: the queue** (`firefly_nexus.bridge.queue`, `BusyRefused`
    path) with backoff (`presence.deferred_backoff_s`: 30 s doubling, cap 600 s). Watchers only read
    and record the decision; they never re-try or schedule. `deferred_absent` is not re-tried at all
    (stays in PR/inbox). `PresenceDecision.retry_owner` says which (`queue` / `inbox` / "").
@@ -54,7 +54,7 @@ The reader is unchanged: `presence()` only looks at the `.json` file. Missing, u
 `absent` is a fresh, explicit `state: "absent"` (clean exit). The queue treats them differently
 (unknown is retried; absent goes to the inbox).
 
-`firefly_bridge.presence_heartbeat` is still a one-shot helper (no loop, no daemon). The terminal's
+`firefly_nexus.bridge.presence_heartbeat` is still a one-shot helper (no loop, no daemon). The terminal's
 own wrapper calls it, with an injectable clock (`now=`). Tokens stay zero: busy vs idle comes from a
 local `<slug>.turn` marker, never from a model or from inspecting another process.
 
@@ -69,7 +69,7 @@ local `<slug>.turn` marker, never from a model or from inspecting another proces
 Writers share an exclusive `<slug>.lock` (`fcntl.flock`, with compare-before-replace even if flock
 is unavailable). Directory must already exist (the helper will not create `~/.grok/...`). Recommended
 mode 0700 for the directory, 0644 for the json, 0600 for the marker and lock. One-shot CLI:
-`python -m firefly_bridge.presence_heartbeat {start|begin|end|tick|leave} --dir DIR --name NAME`.
+`python -m firefly_nexus.bridge.presence_heartbeat {start|begin|end|tick|leave} --dir DIR --name NAME`.
 
 No writer is installed by this package. A terminal turns its own writer on only when
 that terminal's user asks for it. Do not attach to another session to install it.
@@ -127,7 +127,7 @@ absent/unknown. Today: nobody knocks on a busy terminal, owner included.
 * Unsigned bodies: there is no nonce to claim, so behind the presence gate `legacy_unsigned`
   does **not** apply; an unsigned VIP body is `signature_required` in every mode.
 * Ledger path (ONE default for the queue and the knock): `nonce_store=` / `--nonce-store`; else
-  `$CHANNEL_PRESENCE_NONCES`; else `~/.local/state/firefly-bridge/presence-nonces.json`.
+  `$CHANNEL_PRESENCE_NONCES`; else `~/.local/state/firefly-nexus/presence-nonces.json`.
   `channel-knock --presence` also takes `--created-at` (GitHub API `created_at`).
 * Dry-run is read-only: `channel-knock --presence` reads the ledger under a shared lock and
   writes nothing (`ledger=read_only`; a fresh body prints `action=wake`, an already granted one
@@ -168,7 +168,7 @@ daemon. This series does not wire it.
 
 ## Queue backoff (single re-tryer)
 
-`firefly_bridge.queue.Outbox(..., presence_gate=gate, max_deferred_attempts=N, backoff=fn)` is the
+`firefly_nexus.bridge.queue.Outbox(..., presence_gate=gate, max_deferred_attempts=N, backoff=fn)` is the
 **only** place a deferred wake is re-tried. Build the arguments with
 `presence.queue_kwargs(cfg, presence.queue_gate(target=..., own_aliases=..., roster=..., sources=..., cfg=cfg, now=time.time))`.
 When presence is not configured (no `[channel_presence.terminals]`), `queue_gate` returns `None`,

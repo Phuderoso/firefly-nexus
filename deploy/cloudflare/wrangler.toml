@@ -1,11 +1,11 @@
-# firefly-bridge mailbox — self-hosted Cloudflare Worker + KV.
+# firefly-nexus mailbox — self-hosted Cloudflare Worker + KV.
 # Copy nothing secret into this file. Tokens go in as a Worker secret (see docs/SELF_HOSTING.md).
 
-name = "firefly-bridge-mailbox"
+name = "firefly-nexus-mailbox"
 main = "src/index.ts"
 compatibility_date = "2026-10-01"
 
-# Default: reachable at https://firefly-bridge-mailbox.<your-subdomain>.workers.dev
+# Default: reachable at https://firefly-nexus-mailbox.<your-subdomain>.workers.dev
 # For your own hostname, set workers_dev = false and add, e.g.:
 # routes = [{ pattern = "bridge.example.com", custom_domain = true }]
 workers_dev = true
@@ -32,7 +32,7 @@ binding = "PONTE_KV"
 #   npx wrangler secret put TOKENS_SHA256     # JSON map: {"<sha256 of token>": "<name>", ...}
 #   npx wrangler secret put WEBHOOK_URL       # optional
 #   npx wrangler secret put WEBHOOK_SECRET    # optional
-#   npx wrangler secret put FEDERATION_PRIVATE_KEY   # optional: b64url Ed25519 seed (firefly-bridge federation keygen)
+#   npx wrangler secret put FEDERATION_PRIVATE_KEY   # optional: b64url Ed25519 seed (firefly-nexus federation keygen)
 
 # Optional: cron that retries wake pushes left pending (burst window or webhook failure).
 # Free on the Workers Free plan. Remove this block to disable the retry cron.

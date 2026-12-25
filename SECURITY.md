@@ -17,11 +17,11 @@ Only the latest release (currently 0.11.0) is maintained.
 
 ## What the HMAC signing does
 
-firefly-bridge can append an HMAC-SHA256 trailer to a message
+firefly-nexus can append an HMAC-SHA256 trailer to a message
 (`[msgsig v=1 from=... id=... sid=... ts=... nonce=... mac=...]`) and to GitHub
 channel comments (`<!-- channel-sig v=1 ... -->`). The MAC covers the sender,
 session id, message id, timestamp, nonce and the SHA-256 of the exact body
-(`firefly_bridge/envelope.py`). The broker's local IPC uses a separate HMAC with
+(`firefly_nexus.bridge/envelope.py`). The broker's local IPC uses a separate HMAC with
 per-principal key files (`README.md`, "Configuration and local IPC").
 
 With a signature that verifies, a receiver that holds the same key knows:
@@ -73,7 +73,7 @@ with a bearer token. Tokens are never stored in clear: KV holds only
   message carries only the hash and alt text.
 - **Retention.** Messages expire on a configurable TTL (1/7/30 days).
   Export and delete-all cover attachments as well as message bodies.
-- **Local MCP mode (`firefly-bridge mcp`).** Runs over `stdio` only and opens no
+- **Local MCP mode (`firefly-nexus mcp`).** Runs over `stdio` only and opens no
   TCP port. On POSIX its directory is mode `0700` and its files `0600`; every
   write is atomic (temp file + rename) under a file lock (`fcntl.flock` on
   Linux/macOS, `msvcrt.locking` on Windows). Database files (`.db`, `.sqlite`

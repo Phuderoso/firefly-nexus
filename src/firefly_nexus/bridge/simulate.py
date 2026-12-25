@@ -1,6 +1,6 @@
-"""Wire-level compatibility simulation for firefly-bridge (0.8.0).
+"""Wire-level compatibility simulation for firefly-nexus (0.8.0).
 
-    python -m firefly_bridge.simulate --start --worker-dir deploy/cloudflare [--report out.json]
+    python -m firefly_nexus.bridge.simulate --start --worker-dir deploy/cloudflare [--report out.json]
 
 With --start it launches three local "wrangler dev" Workers from the given directory, each
 with its own state: C (default config, as shipped), A and B (federation on, peers of each
@@ -44,7 +44,7 @@ from pathlib import Path
 from firefly_nexus.bridge import federation, oauth, tool_schemas
 
 TOKENS = {"agent-a": "test-token-agent-a-000000000000000000", "agent-b": "test-token-agent-b-000000000000000000"}
-TEST_SEEDS = {n: federation.b64u(hashlib.sha256(b"firefly-bridge PUBLIC TEST federation seed " + n.encode()).digest())
+TEST_SEEDS = {n: federation.b64u(hashlib.sha256(b"firefly-nexus PUBLIC TEST federation seed " + n.encode()).digest())
               for n in ("instance-a", "instance-b")}
 
 MCP_PROFILES = [
@@ -407,7 +407,7 @@ def sim_function_calling(s: Sim, base: str, tools: list[dict], live: list[dict] 
             err, o, txt = tool(base, TOKENS["agent-a"], name, args)
             ok = not errs and not err
             note = "" if strict_json else " (arguments needed lenient JSON parsing)"
-            s.check("Live frontier model", row["model"], "valid firefly-bridge tool call ran over MCP" + note, ok, errs or txt[:120])
+            s.check("Live frontier model", row["model"], "valid firefly-nexus tool call ran over MCP" + note, ok, errs or txt[:120])
         except Exception as e:  # noqa: BLE001
             s.check("Live frontier model", row.get("model", "?"), "tool call", False, e)
 
@@ -531,7 +531,7 @@ def stop_workers(procs) -> None:
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(prog="python -m firefly_bridge.simulate")
+    ap = argparse.ArgumentParser(prog="python -m firefly_nexus.bridge.simulate")
     ap.add_argument("--start", action="store_true", help="start three local wrangler dev Workers")
     ap.add_argument("--worker-dir", default="deploy/cloudflare")
     ap.add_argument("--base-c", default=None)

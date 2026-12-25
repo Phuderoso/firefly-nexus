@@ -35,16 +35,16 @@ refresh token (30 days, rotated on every use).
 
 ## Client side
 
-    firefly-bridge mailbox oauth-discover --url https://host/mcp
-    firefly-bridge mailbox oauth-register --url https://host/mcp [--redirect-uri ...]
-    firefly-bridge mailbox oauth-pkce --url https://host/mcp --client-id ffc_... \
-        --state-file ~/.config/firefly-bridge/oauth-state.json --token-out ~/.config/firefly-bridge/oauth.json --listen
-    firefly-bridge mailbox oauth-refresh --url https://host/mcp --token-out ~/.config/firefly-bridge/oauth.json
-    firefly-bridge mailbox oauth-revoke  --url https://host/mcp --token-out ~/.config/firefly-bridge/oauth.json
+    firefly-nexus mailbox oauth-discover --url https://host/mcp
+    firefly-nexus mailbox oauth-register --url https://host/mcp [--redirect-uri ...]
+    firefly-nexus mailbox oauth-pkce --url https://host/mcp --client-id ffc_... \
+        --state-file ~/.config/firefly-nexus/oauth-state.json --token-out ~/.config/firefly-nexus/oauth.json --listen
+    firefly-nexus mailbox oauth-refresh --url https://host/mcp --token-out ~/.config/firefly-nexus/oauth.json
+    firefly-nexus mailbox oauth-revoke  --url https://host/mcp --token-out ~/.config/firefly-nexus/oauth.json
 
 --listen opens the authorize URL flow and catches the redirect on 127.0.0.1:8976. Tokens go to a
-0600 JSON file and are never printed; "firefly-bridge mailbox --token-file oauth.json ..."
-uses the access token from that file. The helpers are in firefly_bridge/oauth.py.
+0600 JSON file and are never printed; "firefly-nexus mailbox --token-file oauth.json ..."
+uses the access token from that file. The helpers are in firefly_nexus.bridge/oauth.py.
 
 ## Turning it off
 
@@ -53,7 +53,7 @@ the 401 header goes back to the plain realm.
 
 ## Tested
 
-python -m firefly_bridge.simulate --start runs the whole loop against a local wrangler dev
+python -m firefly_nexus.bridge.simulate --start runs the whole loop against a local wrangler dev
 Worker: 401 discovery, RFC 9728, RFC 8414 (both well-known forms), DCR for the redirect URIs of
 Claude, ChatGPT, Cursor, VS Code, Claude Code, Gemini CLI and MCP Inspector, refused redirect
 URIs, missing PKCE, bad credential, approve, wrong verifier, code reuse, MCP with the access

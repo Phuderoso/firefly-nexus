@@ -1,4 +1,4 @@
-"""Qwen-Agent with the firefly-bridge mailbox as an MCP server."""
+"""Qwen-Agent with the firefly-nexus mailbox as an MCP server."""
 import os
 
 from qwen_agent.agents import Assistant

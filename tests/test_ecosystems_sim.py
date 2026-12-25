@@ -1,6 +1,6 @@
 """0.8.0: offline checks for the ecosystem layer (A2A lifecycle, SSE, OpenAPI, tool formats,
 federation envelopes, OAuth client helpers). The Worker-level wire simulation runs with
-"python -m firefly_bridge.simulate --start" (needs Node + wrangler); set FFB_SIM_WORKERS=1 to
+"python -m firefly_nexus.bridge.simulate --start" (needs Node + wrangler); set FFB_SIM_WORKERS=1 to
 run it from pytest too."""
 
 from __future__ import annotations

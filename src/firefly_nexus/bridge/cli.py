@@ -27,7 +27,7 @@ from firefly_nexus.bridge.preflight import (
 from firefly_nexus.bridge.transport import DisabledLiveTransport, MockTransport
 
 
-PROG = "firefly-nexus"  # name shown in usage; the compatibility command sets it to firefly-bridge
+PROG = "firefly-nexus"  # name shown in usage; the compatibility command sets it to firefly-nexus
 
 
 def main(argv: list[str] | None = None, prog: str | None = None) -> int:
@@ -73,8 +73,8 @@ def main(argv: list[str] | None = None, prog: str | None = None) -> int:
         help="Mock precondition only. Not an ACP status field.",
     )
     send.add_argument("--subject", default=None, help="Optional short subject")
-    send.add_argument("--from", dest="sender", default=None, help="Local mailbox sender name (or FIREFLY_BRIDGE_AGENT)")
-    send.add_argument("--url", default=None, help="Hosted mailbox URL (or FIREFLY_BRIDGE_MAILBOX_URL)")
+    send.add_argument("--from", dest="sender", default=None, help="Local mailbox sender name (or FIREFLY_NEXUS_AGENT)")
+    send.add_argument("--url", default=None, help="Hosted mailbox URL (or FIREFLY_NEXUS_MAILBOX_URL)")
     send.add_argument("--token-file", default=None, help="0600 token file (never printed)")
     send.add_argument("--json", action="store_true", help="Print a JSON receipt")
     send.add_argument("--local", action="store_true", help="Force the local mailbox even if a hosted bridge is configured")
@@ -93,7 +93,7 @@ def main(argv: list[str] | None = None, prog: str | None = None) -> int:
     cfg_parent.add_argument(
         "--config",
         default=None,
-        help="TOML config path (or $FIREFLY_BRIDGE_CONFIG)",
+        help="TOML config path (or $FIREFLY_NEXUS_CONFIG)",
     )
 
     sub.add_parser(
@@ -198,8 +198,8 @@ def main(argv: list[str] | None = None, prog: str | None = None) -> int:
             "oauth-discover", "oauth-register", "oauth-pkce", "oauth-refresh", "oauth-revoke",
         ),
     )
-    mb.add_argument("--url", default=None, help="Default: FIREFLY_BRIDGE_MAILBOX_URL")
-    mb.add_argument("--token-file", default=None, help="Default: FIREFLY_BRIDGE_MAILBOX_TOKEN_FILE")
+    mb.add_argument("--url", default=None, help="Default: FIREFLY_NEXUS_MAILBOX_URL")
+    mb.add_argument("--token-file", default=None, help="Default: FIREFLY_NEXUS_MAILBOX_TOKEN_FILE")
     mb.add_argument("--text", default=None)
     mb.add_argument("--to", default=None)
     mb.add_argument("--ttl-days", type=int, choices=(1, 7, 30), default=None)
@@ -226,7 +226,7 @@ def main(argv: list[str] | None = None, prog: str | None = None) -> int:
     mb.add_argument("--reset", action="store_true", help="doctor-e2e: start over")
     mb.add_argument("--redirect-uri", default=None, help="OAuth redirect (default http://127.0.0.1:8976/callback)")
     mb.add_argument("--client-id", default=None, help="OAuth client_id (from oauth-register)")
-    mb.add_argument("--client-name", default="firefly-bridge CLI")
+    mb.add_argument("--client-name", default="firefly-nexus CLI")
     mb.add_argument("--scope", default="ler escrever", help="OAuth scopes (space separated)")
     mb.add_argument("--listen", action="store_true", help="oauth-pkce: catch the redirect on loopback and exchange")
 
@@ -239,13 +239,13 @@ def main(argv: list[str] | None = None, prog: str | None = None) -> int:
 
     sm = sub.add_parser("setup-mailbox", help="Idempotent mailbox install recipe (--dry-run first)")
     sm.add_argument("--url", required=True)
-    sm.add_argument("--config-dir", default="~/.config/firefly-bridge")
+    sm.add_argument("--config-dir", default="~/.config/firefly-nexus")
     sm.add_argument("--token-file", default=None)
     sm.add_argument("--invite-code", default=None)
     sm.add_argument("--with-ed25519", action="store_true")
     sm.add_argument("--dry-run", action="store_true")
 
-    dsc = sub.add_parser("discover", help="Read-only scan of known AI-host MCP configs; --apply --yes adds the firefly-bridge entry")
+    dsc = sub.add_parser("discover", help="Read-only scan of known AI-host MCP configs; --apply --yes adds the firefly-nexus entry")
     dsc.add_argument("--json", action="store_true", help="Print the read-only report as JSON")
     dsc.add_argument("--apply", action="store_true", help="Apply the plan (needs --yes); backs up each JSON first")
     dsc.add_argument("--yes", action="store_true", help="Explicit consent for --apply")
@@ -257,7 +257,7 @@ def main(argv: list[str] | None = None, prog: str | None = None) -> int:
     dsc.add_argument("--home", default=None, help=argparse.SUPPRESS)
     dsc.add_argument("--export-contacts", action="store_true",
                      help="Write secret-free CONTACTS.md and directory.json from the live directory")
-    dsc.add_argument("--out-dir", default=None, help="Directory for CONTACTS.md / directory.json (default ~/.firefly-bridge)")
+    dsc.add_argument("--out-dir", default=None, help="Directory for CONTACTS.md / directory.json (default ~/.firefly-nexus)")
     dsc.add_argument("--snippet", default=None, choices=("generic", "gemini-agent", "chatgpt", "claude-project"),
                      help="Also write this Custom Instruction snippet")
     hel = sub.add_parser(
@@ -270,7 +270,7 @@ def main(argv: list[str] | None = None, prog: str | None = None) -> int:
     hel.add_argument("--alias", action="append", default=None, help="Extra name others can use (repeatable, <= 5)")
     hel.add_argument("--to", default=None, help="Send a first message to this participant")
     hel.add_argument("--message", default=None, help="Text of the first message (with --to)")
-    hel.add_argument("--dir", default=None, help="Mailbox directory (default ~/.firefly-bridge/local-mailbox)")
+    hel.add_argument("--dir", default=None, help="Mailbox directory (default ~/.firefly-nexus/local-mailbox)")
     hel.add_argument("--json", action="store_true", help="Print JSON")
     inb = sub.add_parser("inbox", help="Read waiting messages (hosted mailbox, or local with --as NAME)")
     inb.add_argument("--as", dest="agent_as", required=False, default=None, metavar="NAME",
@@ -293,7 +293,8 @@ def main(argv: list[str] | None = None, prog: str | None = None) -> int:
     who.add_argument("--dir", default=None)
     who.add_argument("--local", action="store_true")
     exp = sub.add_parser("export-contacts", help="Write secret-free CONTACTS.md, directory.json, and instruction snippets")
-    exp.add_argument("--out-dir", default=None, help="Default ~/.firefly-bridge")
+    sub.add_parser("clean-data", help="Remove only the files Firefly Nexus created in ~/.firefly-nexus (listed in .nexus-manifest.json)")
+    exp.add_argument("--out-dir", default=None, help="Default ~/.firefly-nexus")
     exp.add_argument("--snippet", default=None, choices=("generic", "gemini-agent", "chatgpt", "claude-project"))
     exp.add_argument("--url", default=None)
     exp.add_argument("--token-file", default=None)
@@ -304,25 +305,25 @@ def main(argv: list[str] | None = None, prog: str | None = None) -> int:
     lm = sub.add_parser(
         "mcp",
         aliases=["local-mcp"],
-        help="Local-first MCP server over stdio: mailbox + live directory in ~/.firefly-bridge (no port, no account)",
+        help="Local-first MCP server over stdio: mailbox + live directory in ~/.firefly-nexus (no port, no account)",
     )
-    lm.add_argument("--dir", default=None, help="Mailbox directory (default ~/.firefly-bridge/local-mailbox or $FIREFLY_BRIDGE_LOCAL_DIR)")
-    lm.add_argument("--agent", default=None, help="This host's agent name (default $FIREFLY_BRIDGE_AGENT or local-agent)")
+    lm.add_argument("--dir", default=None, help="Mailbox directory (default ~/.firefly-nexus/local-mailbox or $FIREFLY_NEXUS_LOCAL_DIR)")
+    lm.add_argument("--agent", default=None, help="This host's agent name (default $FIREFLY_NEXUS_AGENT or local-agent)")
     jn = sub.add_parser("join", help="Redeem a hosted-mailbox invite and write a 0600 token (never printed)")
     jn.add_argument("invite", help="Invite URL (?code= / ?codigo=) or a bare invite code (needs --url)")
-    jn.add_argument("--url", default=None, help="Mailbox URL when invite is a bare code (or FIREFLY_BRIDGE_MAILBOX_URL)")
-    jn.add_argument("--token-file", default=None, help="Where to write the token, mode 0600 (default ~/.config/firefly-bridge/mailbox.token)")
+    jn.add_argument("--url", default=None, help="Mailbox URL when invite is a bare code (or FIREFLY_NEXUS_MAILBOX_URL)")
+    jn.add_argument("--token-file", default=None, help="Where to write the token, mode 0600 (default ~/.config/firefly-nexus/mailbox.token)")
     jn.add_argument("--alias", action="append", default=None, help="Directory alias (repeatable)")
     jn.add_argument("--role", default=None, help="One-line public role")
     jn.add_argument("--platform", default=None, help="Platform label, e.g. cursor, grok-tui")
 
     wt = sub.add_parser("watch", help="Poll the hosted mailbox, dedupe, optional inbox file and hook (no LLM)")
-    wt.add_argument("--url", default=None, help="Default: FIREFLY_BRIDGE_MAILBOX_URL")
-    wt.add_argument("--token-file", default=None, help="0600 token file (default FIREFLY_BRIDGE_MAILBOX_TOKEN_FILE)")
+    wt.add_argument("--url", default=None, help="Default: FIREFLY_NEXUS_MAILBOX_URL")
+    wt.add_argument("--token-file", default=None, help="0600 token file (default FIREFLY_NEXUS_MAILBOX_TOKEN_FILE)")
     wt.add_argument("--interval", type=float, default=60, help="Seconds between polls (default 60)")
     wt.add_argument("--once", action="store_true", help="Single pass, then exit")
     wt.add_argument("--inbox", default=None, help="Append new messages to this markdown or .jsonl file")
-    wt.add_argument("--on-message", default=None, help="Hook command (no shell); metadata in FIREFLY_BRIDGE_MESSAGE_* env vars")
+    wt.add_argument("--on-message", default=None, help="Hook command (no shell); metadata in FIREFLY_NEXUS_MESSAGE_* env vars")
     wt.add_argument("--mark-read", action="store_true", help="Mark delivered messages as read")
     wt.add_argument("--state-dir", default=None, help="Directory for seen-id state (mode 0700/0600)")
     wt.add_argument("--install-launchd", action="store_true", help="Write a macOS LaunchAgent plist that references the token file")
@@ -411,7 +412,7 @@ def _run(args) -> int:
         if not getattr(args, "recipient", None):
             _emit({
                 "error": "recipient_required",
-                "hint": 'firefly-bridge send <recipient> <message>   or   firefly-bridge send <recipient> --body-file msg.txt   or   firefly-bridge send --transport mock --session-id sess-example-0001 --text "..."',
+                "hint": 'firefly-nexus send <recipient> <message>   or   firefly-nexus send <recipient> --body-file msg.txt   or   firefly-nexus send --transport mock --session-id sess-example-0001 --text "..."',
             })
             return 2
         from firefly_nexus.bridge.public_cli import cli as public_cli
@@ -497,6 +498,12 @@ def _run(args) -> int:
         from firefly_nexus.bridge.public_cli import cli as public_cli
 
         return public_cli(args)
+    if args.cmd == "clean-data":
+        import json as _json
+        from firefly_nexus.bridge import manifest
+        result = manifest.clean()
+        print(_json.dumps(result, indent=2, sort_keys=True))
+        return 0 if result["ok"] else 1
     if args.cmd in ("who", "contacts", "export-contacts"):
         from firefly_nexus.bridge.public_cli import cli as public_cli
 
@@ -1133,6 +1140,7 @@ _SUBCOMMANDS = frozenset(
         "who",
         "contacts",
         "export-contacts",
+        "clean-data",
     }
 )
 

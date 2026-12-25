@@ -1,5 +1,5 @@
-# Copy to $XDG_CONFIG_HOME/firefly-bridge/config.toml (or pass --config).
-# Every value can also be set with FIREFLY_BRIDGE_<FIELD> (upper case).
+# Copy to $XDG_CONFIG_HOME/firefly-nexus/config.toml (or pass --config).
+# Every value can also be set with FIREFLY_NEXUS_<FIELD> (upper case).
 
 [bridge]
 # Leader socket of the target grok-tui (placeholders only in this example).
@@ -11,7 +11,7 @@ grok_bin    = "grok"
 sender = "agent-a"
 prefix = "agent-a: "
 auth_mode = "prefix"          # "prefix" | "hmac"
-# hmac_key_file = "~/.config/firefly-bridge/hmac.key"
+# hmac_key_file = "~/.config/firefly-nexus/hmac.key"
 
 connect_timeout_s = 30
 load_timeout_s    = 120
@@ -38,14 +38,14 @@ agent_c_permission_mode = "pending"
 shared_dir = "shared/"
 allowed_tool_kinds = ["edit"]
 
-# state_dir = "~/.local/state/firefly-bridge"
+# state_dir = "~/.local/state/firefly-nexus"
 
 # Separate credentials per IPC principal. Never commit keys.
-ipc_keys_dir = "~/.config/firefly-bridge/keys"
+ipc_keys_dir = "~/.config/firefly-nexus/keys"
 ipc_principal = "agent-a"     # client config; human/recipient use separate keys
-ipc_key_file = "~/.config/firefly-bridge/keys/agent-a.key"
+ipc_key_file = "~/.config/firefly-nexus/keys/agent-a.key"
 # Use a DIFFERENT state_dir per pinned destination.
-# state_dir = "~/.local/state/firefly-bridge/example"
+# state_dir = "~/.local/state/firefly-nexus/example"
 per_sender_pending = 1
 per_sender_daily_quota = 3
 sender_interval_s = 1800
@@ -68,16 +68,16 @@ quiet_hours_timezone = "UTC"
 
 
 # Optional channel/watch-wake paths (same file, ignored by the daemon loader).
-# Copy values to $XDG_CONFIG_HOME/firefly-bridge/config.toml; never commit a live file.
+# Copy values to $XDG_CONFIG_HOME/firefly-nexus/config.toml; never commit a live file.
 [channel]
 socket_path = "~/.grok/leader-example.sock"
 session_id  = "sess-example-0001"
 session_cwd = "~/Projects/example-workspace"
 grok_bin    = "grok"
-ledger_path = "~/.local/state/firefly-bridge/ledger.json"
-hold_pid_file = "~/.local/state/firefly-bridge/hold.pid"
-approvals_log_path = "~/.local/state/firefly-bridge/auto-approvals.jsonl"
-wake_dir = "~/.local/share/firefly-bridge/wake-notes"
+ledger_path = "~/.local/state/firefly-nexus/ledger.json"
+hold_pid_file = "~/.local/state/firefly-nexus/hold.pid"
+approvals_log_path = "~/.local/state/firefly-nexus/auto-approvals.jsonl"
+wake_dir = "~/.local/share/firefly-nexus/wake-notes"
 wake_filename = "WAKE.md"
 reply_prefix = "reply_"
 inbound_dir = "memory/shared/inbound"
@@ -88,7 +88,7 @@ inbound_dir = "memory/shared/inbound"
 repo = "Owner/channel-canal"
 pr = "1"
 
-# VIP roster: scripts/channel-call (via channel-gh roster) and firefly_bridge.speaker.
+# VIP roster: scripts/channel-call (via channel-gh roster) and firefly_nexus.bridge.speaker.
 # Missing/empty => nobody is VIP (fail closed). GitHub login is never speaker.
 [channel_roster]
 vip = ["agent-a", "agent-b", "agent-c", "agent-d", "owner", "peerx"]
@@ -127,7 +127,7 @@ peerx = ["peerxb"]
 # [channel_wake]
 # legacy_unsigned_wake = false
 
-# Presence/occupancy before wake/knock (firefly_bridge.presence; read-only, dry-run design).
+# Presence/occupancy before wake/knock (firefly_nexus.bridge.presence; read-only, dry-run design).
 # Only a VIP-gated wake reads presence; only "idle" knocks. busy/absent/unknown/stale => deferred.
 [channel_presence]
 max_age_s = 120  # writer cadence 30 s => ~4 beats
@@ -145,11 +145,11 @@ backoff_cap_s = 600
 # terminal name -> heartbeat JSON the terminal itself writes, e.g.
 # {"name": "Example", "ts": 1763130000, "state": "busy", "task": "..."}
 [channel_presence.terminals]
-Example = "~/.local/state/firefly-bridge/presence/example.json"
+Example = "~/.local/state/firefly-nexus/presence/example.json"
 
-# Optional outbox persistence across daemon restarts (firefly_bridge.queue_store).
+# Optional outbox persistence across daemon restarts (firefly_nexus.bridge.queue_store).
 # Without this section, or with state_path omitted/empty, the queue stays memory-only
 # (identical to pre-persist behaviour). Path is local to the box; do not put secrets
 # in the file (HMAC keys and tokens are never written). Uncomment to enable:
 # [channel_queue]
-# state_path = "/var/tmp/firefly-bridge-example/outbox.json"
+# state_path = "/var/tmp/firefly-nexus-example/outbox.json"

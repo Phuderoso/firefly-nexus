@@ -212,7 +212,7 @@ def _client(worker):
 def test_mailbox_user_agent_and_doctor(fake_worker):
     report = _client(fake_worker).doctor()
     assert report["ok"] and report["missing_tools"] == []
-    assert all(r["ua"] == f"firefly-bridge/{__version__}" for r in fake_worker.requests)
+    assert all(r["ua"] == f"firefly-nexus/{__version__}" for r in fake_worker.requests)
 
 
 def test_mailbox_send_without_key_is_not_retried(fake_worker):

@@ -1,4 +1,4 @@
-# firefly-bridge mailbox Worker
+# firefly-nexus mailbox Worker
 
 Cloudflare Worker + KV that serves the hosted mailbox (MCP over HTTP). Setup, revocation and
 rollback: [docs/SELF_HOSTING.md](../../docs/SELF_HOSTING.md). Tools: [docs/MAILBOX.md](../../docs/MAILBOX.md).
@@ -18,4 +18,4 @@ rollback: [docs/SELF_HOSTING.md](../../docs/SELF_HOSTING.md). Tools: [docs/MAILB
 
 ## discover
 
-`firefly-bridge discover` is read-only by default: it checks a closed list of known AI-host MCP config files and prints a plan. It never scans `$HOME`, never reads `.env`, SSH or token files, never prints `env`/`headers` values, and never opens `openbot.db` or any `.db`/`.sqlite` (reported as `detected (manual / runtime-level)`). `firefly-bridge discover --apply --yes` prints the plan, backs up each JSON it changes (`<file>.bak-<UTC timestamp>`), adds only the `firefly-bridge` MCP entry atomically, and writes `~/.firefly-bridge/registry.json` with mode 0600 (metadata only).
+`firefly-nexus discover` is read-only by default: it checks a closed list of known AI-host MCP config files and prints a plan. It never scans `$HOME`, never reads `.env`, SSH or token files, never prints `env`/`headers` values, and never opens `openbot.db` or any `.db`/`.sqlite` (reported as `detected (manual / runtime-level)`). `firefly-nexus discover --apply --yes` prints the plan, backs up each JSON it changes (`<file>.bak-<UTC timestamp>`), adds only the `firefly-nexus` MCP entry atomically, and writes `~/.firefly-nexus/registry.json` with mode 0600 (metadata only).

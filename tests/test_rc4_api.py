@@ -21,16 +21,16 @@ def test_public_exports_in_fresh_process_have_no_import_cycle(prefix):
     script = (
         prefix
         + """
-import firefly_nexus.bridge as firefly_bridge
+import firefly_nexus.bridge as nexus_engine
 from firefly_nexus.bridge import Bridge, Receipt
 from firefly_nexus.bridge.bridge import Bridge as InternalBridge
 from firefly_nexus.bridge.messages import Receipt as InternalReceipt
 assert Bridge is InternalBridge and Receipt is InternalReceipt
-assert {"Bridge", "Receipt", "__version__"} <= set(firefly_bridge.__all__)
-assert {"Bridge", "Receipt"} <= set(dir(firefly_bridge))
-assert firefly_bridge.__version__ == "0.3.0"
+assert {"Bridge", "Receipt", "__version__"} <= set(nexus_engine.__all__)
+assert {"Bridge", "Receipt"} <= set(dir(nexus_engine))
+assert nexus_engine.__version__ == "0.3.1"
 try:
-    firefly_bridge.nonexistent_export
+    nexus_engine.nonexistent_export
 except AttributeError:
     pass
 else:
@@ -45,4 +45,4 @@ def test_rc4_runtime_and_project_version():
     from firefly_nexus.bridge import __version__
 
     project = tomllib.loads((Path(__file__).parents[1] / "pyproject.toml").read_text())
-    assert __version__ == project["project"]["version"] == "0.3.0"
+    assert __version__ == project["project"]["version"] == "0.3.1"

@@ -1,5 +1,5 @@
 {
-  "name": "firefly-bridge-mailbox",
+  "name": "firefly-nexus-mailbox",
   "private": true,
   "type": "module",
   "scripts": {

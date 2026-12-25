@@ -5,7 +5,7 @@ A service is any installed distribution that declares an entry point in the
 firefly_nexus.services group, for example in its pyproject.toml::
 
     [project.entry-points."firefly_nexus.services"]
-    bridge = "firefly_bridge.cli:main"
+    bridge = "firefly_nexus.bridge.cli:main"
 
 The entry point must resolve to a callable main(argv: list[str] | None) -> int.
 Nothing is imported until a service is actually dispatched to.
@@ -62,13 +62,13 @@ def builtin_bridge() -> Service:
 
 
 def _is_compat_bridge(ep: EntryPoint) -> bool:
-    """True for the engine entry point declared by firefly-bridge (compat package or <= 0.11)."""
+    """True for the engine entry point declared by firefly-nexus (compat package or <= 0.11)."""
     dist = getattr(ep, "dist", None)
     name = getattr(dist, "name", None) if dist else None
-    if not name or name.lower().replace("_", "-") != "firefly-bridge":
+    if not name or name.lower().replace("_", "-") != "firefly-nexus":
         return False
     module = ep.value.split(":", 1)[0].strip()
-    return module == "firefly_bridge.cli" or module.startswith("firefly_nexus.bridge")
+    return module == "firefly_nexus.bridge.cli" or module.startswith("firefly_nexus.bridge")
 
 
 @dataclass
@@ -96,7 +96,7 @@ def discover_safe() -> Discovery:
         try:
             key = ep.name.lower()
             if key == "bridge" and _is_compat_bridge(ep):
-                # firefly-bridge (compatibility package, or <= 0.11) declaring the engine itself:
+                # firefly-nexus (compatibility package, or <= 0.11) declaring the engine itself:
                 # the built-in engine is used instead. Any other plugin named bridge still wins.
                 compat_bridge = True
                 continue
@@ -215,7 +215,7 @@ def bridge_version_warning(service: Service) -> str | None:
         return None  # built-in engine: its version is the firefly-nexus version
     if version_at_least(service.version, MIN_BRIDGE_VERSION):
         return None
-    return (f"firefly-bridge {service.version} is older than {MIN_BRIDGE_VERSION} "
+    return (f"firefly-nexus {service.version} is older than {MIN_BRIDGE_VERSION} "
             "(watch/join/HMAC expected by firefly-nexus 0.2.1); upgrade with: pipx upgrade firefly-nexus "
             "(or: uv tool upgrade firefly-nexus)")
 

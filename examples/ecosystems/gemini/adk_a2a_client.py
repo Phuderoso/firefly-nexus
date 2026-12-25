@@ -1,4 +1,4 @@
-"""Google ADK: use a firefly-bridge mailbox as a remote A2A agent, or as MCP tools."""
+"""Google ADK: use a firefly-nexus mailbox as a remote A2A agent, or as MCP tools."""
 import os
 
 from google.adk.agents import Agent

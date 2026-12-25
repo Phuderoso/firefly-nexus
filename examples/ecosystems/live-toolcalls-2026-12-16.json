@@ -1,5 +1,5 @@
 {
- "note": "Raw outputs of free frontier models asked to call firefly-bridge tools from the OpenAI-format schema (2026-12-16). gemma-4-31b and glm-5.3 returned HTTP 429 on OpenRouter and fell back to nemotron-3-ultra, so they are not listed.",
+ "note": "Raw outputs of free frontier models asked to call firefly-nexus tools from the OpenAI-format schema (2026-12-16). gemma-4-31b and glm-5.3 returned HTTP 429 on OpenRouter and fell back to nemotron-3-ultra, so they are not listed.",
  "calls": [
   {
    "model": "nvidia/nemotron-3-ultra-550b-a55b:free (openrouter-casa)",

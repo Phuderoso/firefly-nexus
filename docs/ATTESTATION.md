@@ -18,7 +18,7 @@ this is a protocol correlation contract, not remote cryptographic identity.
 ## Origin (agent-a's design)
 
 Before dispatch the broker durably records an initiator-issued random `turnId`,
-`nonce`, `initiator: "firefly-bridge"`, `messageId`, authenticated `sender`, and
+`nonce`, `initiator: "firefly-nexus"`, `messageId`, authenticated `sender`, and
 leader-issued `incarnation`. These exact fields live in
 `params._meta.agentBridge` of `session/prompt` and must be echoed on every live
 `turn_started`, `session/request_permission`, agent-message chunk and terminal.

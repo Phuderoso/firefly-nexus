@@ -50,7 +50,7 @@ def defer_permission(request: dict) -> None:
     Routing (observed on grok shared leader):
     - Turn started by THIS client: permission requests arrive HERE only.
       Rejecting cancels the turn; silence hangs it and blocks the queue.
-      Use :class:`firefly_bridge.permissions.PermissionPolicy` instead of
+      Use :class:`firefly_nexus.bridge.permissions.PermissionPolicy` instead of
       this helper for bridge-owned turns.
     - Turn started elsewhere (human TUI): requests may still be broadcast
       and the first answer wins. Returning None means the bridge writes no

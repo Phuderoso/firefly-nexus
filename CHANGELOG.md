@@ -10,6 +10,22 @@ Version history for readers: https://firefly-nexus.limeprime.online/#changelog
 
 ## [Unreleased]
 
+## [0.3.1] - Unreleased
+
+### Added
+
+- Public registry files for Firefly Nexus: `server.json` (MCP Registry name `io.github.Phuderoso/firefly-nexus`, PyPI package `firefly-nexus`, stdio via `firefly-nexus mcp`), `glama.json`, and `.github/workflows/mcp-registry-publish.yml` (runs on a published release).
+- `~/.firefly-nexus/.nexus-manifest.json` records the files and directories the package creates inside `~/.firefly-nexus/`. `firefly-nexus clean-data` removes only the paths listed there, never the folder itself and never anything else.
+
+### Changed
+
+- Local data lives only in `~/.firefly-nexus/` (`local-mailbox`, `registry.json`, `CONTACTS.md`, keys). The mailbox directory variable is `FIREFLY_NEXUS_LOCAL_DIR`.
+- Configuration lives in `~/.config/firefly-nexus/config.toml`; environment overrides use `FIREFLY_NEXUS_*` only.
+- The watch LaunchAgent is `com.firefly-nexus.watch.plist`; the printed systemd unit runs `firefly-nexus watch`.
+- If `~/.firefly-nexus/` already exists, the package creates only its own files there, keeps the existing folder permissions, and does not overwrite a file it did not create.
+- Texts that agents read (MCP `instructions`, contact snippets, README, `llms.txt`) name `firefly-nexus` and `nexus`.
+- PyPI summary, keywords and project URLs updated; the `Bridge` project URL is removed. The README carries `mcp-name: io.github.Phuderoso/firefly-nexus`.
+
 ## [0.3.0] - Unreleased
 
 ### Added

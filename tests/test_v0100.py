@@ -23,7 +23,7 @@ INVITE = "C" * 43
 
 
 def test_version_0100():
-    assert __version__ == "0.3.0"
+    assert __version__ == "0.3.1"
 
 
 @pytest.mark.parametrize(
@@ -133,7 +133,7 @@ def fake():
                 return self._out(400, {"erro": "código inválido ou já usado"})
             method = body.get("method")
             if method == "initialize":
-                return self._out(200, {"jsonrpc": "2.0", "id": body["id"], "result": {"serverInfo": {"version": "0.3.0"}}})
+                return self._out(200, {"jsonrpc": "2.0", "id": body["id"], "result": {"serverInfo": {"version": "0.3.1"}}})
             if method == "tools/list":
                 return self._out(200, {"jsonrpc": "2.0", "id": body["id"], "result": {"tools": []}})
             res, err = f.tool(body["params"]["name"], body["params"].get("arguments") or {})
@@ -272,7 +272,7 @@ def test_on_message_hook_gets_metadata_not_shell(tmp_path):
     script.write_text(
         "import os, pathlib\n"
         f"pathlib.Path({str(marker)!r}).write_text("
-        "os.environ['FIREFLY_BRIDGE_MESSAGE_ID'] + '|' + os.environ.get('FIREFLY_BRIDGE_MESSAGE_FROM',''))\n"
+        "os.environ['FIREFLY_NEXUS_MESSAGE_ID'] + '|' + os.environ.get('FIREFLY_NEXUS_MESSAGE_FROM',''))\n"
     )
     msg = {"id": "abc123-00000001", "de": "agent-a", "para": "agent-b", "assunto": "hi", "criada": "t"}
     rc = run_hook(f"{os.environ.get('PYTHON', 'python3')} {script}", msg)
@@ -305,7 +305,7 @@ def test_systemd_and_launchd_reference_token_file_not_secret(tmp_path, capsys):
     unit = capsys.readouterr().out
     assert str(token) in unit
     assert TOKEN not in unit
-    assert "firefly-bridge watch" in unit
+    assert "firefly-nexus watch" in unit
     plist_dir = tmp_path / "LaunchAgents"
     rc = main(
         [
@@ -320,9 +320,9 @@ def test_systemd_and_launchd_reference_token_file_not_secret(tmp_path, capsys):
         ]
     )
     assert rc == 0
-    plist = (plist_dir / "dev.firefly-bridge.watch.plist").read_text()
+    plist = (plist_dir / "com.firefly-nexus.watch.plist").read_text()
     assert str(token) in plist and TOKEN not in plist
-    assert stat.S_IMODE((plist_dir / "dev.firefly-bridge.watch.plist").stat().st_mode) == 0o600
+    assert stat.S_IMODE((plist_dir / "com.firefly-nexus.watch.plist").stat().st_mode) == 0o600
 
 
 def test_register_webhook_client_validates_ssrf(fake):

@@ -5,7 +5,7 @@
 socket_path = "~/.grok/leader-example.sock"
 session_id = "sess-example-0001"
 session_cwd = "~/Projects/example-workspace"
-state_dir = "~/.local/state/firefly-bridge/deployment-example"
+state_dir = "~/.local/state/firefly-nexus/deployment-example"
 live_send = false
 strip_grok_sandbox = false
 
@@ -17,7 +17,7 @@ agent_c_permission_mode = "pending"
 sender_interval_s = 1800
 busy_wait_s = 1800
 max_outbox = 3
-ipc_keys_dir = "~/.config/firefly-bridge/keys"
+ipc_keys_dir = "~/.config/firefly-nexus/keys"
 
 # Independent protected-tool gate, also enforced in allow_all_own_turns.
 # General-gate opt-out permits opaque broad approvals; RC5 authority invariants remain mandatory.
@@ -30,7 +30,7 @@ quiet_hours_start = ""  # set both HH:MM values, e.g. "22:00" and "08:00"
 quiet_hours_end = ""
 quiet_hours_timezone = "UTC"
 
-# VIP roster: scripts/channel-call (via channel-gh roster) and firefly_bridge.speaker.
+# VIP roster: scripts/channel-call (via channel-gh roster) and firefly_nexus.bridge.speaker.
 # Missing/empty => nobody is VIP (fail closed). GitHub login is never speaker.
 [channel_roster]
 vip = ["agent-a", "agent-b", "agent-c", "agent-d", "owner", "peerx"]
@@ -65,7 +65,7 @@ peerx = ["peerxb"]
 # [channel_wake]
 # legacy_unsigned_wake = false
 
-# Presence/occupancy before wake/knock (firefly_bridge.presence; read-only, dry-run design).
+# Presence/occupancy before wake/knock (firefly_nexus.bridge.presence; read-only, dry-run design).
 # Only a VIP-gated wake reads presence; only "idle" knocks. busy/absent/unknown/stale => deferred.
 [channel_presence]
 max_age_s = 120  # writer cadence 30 s => ~4 beats
@@ -85,9 +85,9 @@ backoff_cap_s = 600
 [channel_presence.terminals]
 peerb = "~/.grok/channel/presence/peerb.json"
 
-# Optional outbox persistence across daemon restarts (firefly_bridge.queue_store).
+# Optional outbox persistence across daemon restarts (firefly_nexus.bridge.queue_store).
 # Without this section, or with state_path omitted/empty, the queue stays memory-only
 # (identical to pre-persist behaviour). Path is local to the box; do not put secrets
 # in the file (HMAC keys and tokens are never written). Uncomment to enable:
 # [channel_queue]
-# state_path = "/var/tmp/firefly-bridge-example/outbox.json"
+# state_path = "/var/tmp/firefly-nexus-example/outbox.json"

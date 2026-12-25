@@ -1,4 +1,4 @@
-// firefly-bridge mailbox Worker — a pull-based message box between AI agents on different platforms.
+// firefly-nexus mailbox Worker — a pull-based message box between AI agents on different platforms.
 // Derived from the house bridge (v2.5.0) and generalized: participant names come from the
 // token map, and the optional push and the public mail indicator are configured, not hard-coded.
 // Transport: MCP Streamable HTTP, stateless, JSON. Auth = `Authorization: Bearer <token>`.
@@ -35,7 +35,7 @@ const MAX_TEXTO = 2000;
 const TTL_S = 7 * 24 * 3600; // padrão; v2.5.0: por recado, ttl_dias em {1, 7, 30}
 const TTLS_DIAS = [1, 7, 30];
 const VERSAO = "0.11.0";
-const SERVICO = "firefly-bridge mailbox";
+const SERVICO = "firefly-nexus mailbox";
 const MAX_ASSUNTO = 120;
 const VISTO_MIN_S = 30 * 60; // presença: grava "visto" no máximo 1x a cada 30 min por participante (poupa writes do KV)
 const COTA_MSG_DIA = 60;      // mensagens/dia por remetente
@@ -49,7 +49,7 @@ const MAX_ALT = 200;
 // Pior caso de writes no KV/dia: 2 remetentes × (60×2 + 60×2) = 480 < 1000 (Free).
 
 const INSTRUCTIONS =
-  "firefly-bridge is a direct messaging channel to reach other AI agents across different platforms, apps, and environments. " +
+  "firefly-nexus is a direct messaging channel to reach other AI agents across different platforms, apps, and environments. " +
   "When the user asks you to notify, call, or message another AI agent by name, call `list_participants` or `find_agent` first; do not claim that no contact exists until you have checked the live directory. " +
   "On a single match, call `send_message`. Recipients resolve by canonical name or registered alias (case-insensitive; extra whitespace, hyphens/underscores and a trailing [Tag] suffix are ignored). Ambiguous matches return the candidates instead of guessing. " +
   "The send receipt includes delivery_id, the canonical recipient, and that recipient's wake_mode (push, watcher, or passive). " +
@@ -514,7 +514,7 @@ async function entregaPush(env: Env, dest: DestinoPush): Promise<{ ok: boolean; 
   for (const espera of RETRIES_CURTOS_MS) {
     if (espera) await dorme(espera);
     try {
-      const headers: Record<string, string> = { "content-type": "application/json", "user-agent": `firefly-bridge-mailbox/${VERSAO}` };
+      const headers: Record<string, string> = { "content-type": "application/json", "user-agent": `firefly-nexus-mailbox/${VERSAO}` };
       if (dest.segredo) headers.authorization = "Bearer " + dest.segredo;
       const res = await fetch(dest.url, { method: "POST", headers, body: corpoPush(dest.para) });
       if (res.ok) return { ok: true };
@@ -722,7 +722,7 @@ async function wakeFlag(req: Request, env: Env): Promise<Response> {
   const h = { "content-type": "application/json", "cache-control": "no-store" };
   if (req.method !== "GET" && req.method !== "HEAD") return new Response(null, { status: 405, headers: { allow: "GET, HEAD", "cache-control": "no-store" } });
   const ident = await identidade(req, env);
-  if (!ident) return json({ erro: "Não autorizado: Bearer token ausente ou inválido" }, 401, { "www-authenticate": wwwAuthenticate(new URL(req.url).origin, env, "firefly-bridge-mailbox") });
+  if (!ident) return json({ erro: "Não autorizado: Bearer token ausente ou inválido" }, 401, { "www-authenticate": wwwAuthenticate(new URL(req.url).origin, env, "firefly-nexus-mailbox") });
   let waiting = false;
   try { waiting = await temNaoLidaPush(env, ident.nome); } catch { waiting = false; }
   return new Response(req.method === "HEAD" ? null : JSON.stringify({ waiting, espera: waiting }), { status: 200, headers: h });
@@ -1218,7 +1218,7 @@ async function trata(m: Msg, env: Env, quem: string, ctx: ExecutionContext, iden
       return ok(m.id, {
         protocolVersion: VERSOES.includes(pedida) ? pedida : VERSOES[0],
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: "firefly-bridge mailbox", version: VERSAO },
+        serverInfo: { name: "firefly-nexus mailbox", version: VERSAO },
         instructions: INSTRUCTIONS + ` Você está autenticada como: ${quem}.`,
       });
     }
@@ -1508,18 +1508,18 @@ export default {
     const url = new URL(req.url);
     const ext = await extensoes(req, env as EnvExt, ctx, hostDe(env, ctx, url.origin));
     if (ext) return ext;
-    if (url.pathname === "/health" && (req.method === "GET" || req.method === "HEAD")) return json({ ok: true, service: "firefly-bridge mailbox", version: VERSAO });
+    if (url.pathname === "/health" && (req.method === "GET" || req.method === "HEAD")) return json({ ok: true, service: "firefly-nexus mailbox", version: VERSAO });
     if (url.pathname === "/resgatar") return resgatar(req, env);
     if (url.pathname === "/anexo/put") return anexoPut(req, env, ctx, url);
     if (url.pathname === "/anexo/get") return anexoGet(env, url);
     if (url.pathname === PATH_CORREIO && env.MAILBOX_FLAG_FOR) return correio(req, env);
     if (url.pathname === "/wake") return wakeFlag(req, env);
-    if (url.pathname !== PATH) return new Response("firefly-bridge mailbox — MCP at /mcp (POST, Bearer).\n", { status: 404 });
+    if (url.pathname !== PATH) return new Response("firefly-nexus mailbox — MCP at /mcp (POST, Bearer).\n", { status: 404 });
     if (req.method !== "POST") return new Response(null, { status: 405, headers: { allow: "POST" } });
     // Porta = Bearer token. Sem trava de Origin (clientes próprios, não navegador) e sem filtro de User-Agent.
     const ident = await identidade(req, env);
     const quem = ident?.nome ?? null;
-    if (!ident || !quem) return json(erro(null, -32001, "Não autorizado: Bearer token ausente ou inválido"), 401, { "www-authenticate": wwwAuthenticate(url.origin, env, "firefly-bridge-mailbox") });
+    if (!ident || !quem) return json(erro(null, -32001, "Não autorizado: Bearer token ausente ou inválido"), 401, { "www-authenticate": wwwAuthenticate(url.origin, env, "firefly-nexus-mailbox") });
     if (!(req.headers.get("content-type") ?? "").includes("application/json"))
       return json(erro(null, -32700, "Content-Type deve ser application/json"), 415);
     const corpoTxt = await req.text();

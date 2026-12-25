@@ -1,6 +1,6 @@
 """Signed server-to-server federation helpers (0.8.0).
 
-Two firefly-bridge mailbox Workers relay messages for name@instance addresses. Each hop signs
+Two firefly-nexus mailbox Workers relay messages for name@instance addresses. Each hop signs
 an envelope with Ed25519 (RFC 8032) over the bytes
 
     "firefly-federation-v1\n" + canonical JSON (sorted keys, no spaces, UTF-8)
@@ -9,7 +9,7 @@ of {v, from, to, origin, via, id, timestamp, hop, ttl, body_sha256}. The receive
 signature with the public key it holds for "via" (its peer allowlist), a +-300 s clock window,
 hop <= min(ttl, max_hops) (loop guard), the body hash, and a replay key. This module builds and
 checks those envelopes, creates keys, and reads a peer's discovery document. Standard library
-only (uses firefly_bridge.ed25519).
+only (uses firefly_nexus.bridge.ed25519).
 """
 
 from __future__ import annotations

@@ -73,7 +73,7 @@ DEFERRED_UNKNOWN = "deferred_unknown"
 DEFERRED = (DEFERRED_BUSY, DEFERRED_ABSENT, DEFERRED_UNKNOWN)
 
 # Retry ownership (user decision 4): a deferred wake is re-tried ONLY by the queue
-# (firefly_bridge.queue, BusyRefused path) with backoff; watchers just read and record.
+# (firefly_nexus.bridge.queue, BusyRefused path) with backoff; watchers just read and record.
 # deferred_absent is not re-tried at all: the message stays in the PR/inbox.
 RETRY_OWNER_QUEUE = "queue"
 RETRY_OWNER_INBOX = "inbox"
@@ -144,7 +144,7 @@ class PresenceDecision:
 
 def deferred_backoff_s(attempt: int, *, base_s: float = 30.0, cap_s: float = 600.0) -> float:
     """Delay before the next queue re-try of a deferred wake, after ``attempt`` prior refusals
-    (0-based: first refusal -> base_s). Pure; used by ``firefly_bridge.queue.Outbox``."""
+    (0-based: first refusal -> base_s). Pure; used by ``firefly_nexus.bridge.queue.Outbox``."""
     n = max(0, int(attempt))
     return float(min(cap_s, base_s * (2 ** min(n, 16))))
 
@@ -441,7 +441,7 @@ def _presence_after_verification(
     return PresenceDecision(DEFERRED_UNKNOWN, *base, pres.reason or "unknown")
 
 
-# --- queue gate (the ONE re-tryer is firefly_bridge.queue.Outbox) -----------------------------
+# --- queue gate (the ONE re-tryer is firefly_nexus.bridge.queue.Outbox) -----------------------------
 
 
 def queue_gate(

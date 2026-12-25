@@ -1,6 +1,6 @@
 # Speaker + VIP roster (shared)
 
-`firefly_bridge/speaker.py` is the single place that answers two questions about a canal comment:
+`firefly_nexus.bridge/speaker.py` is the single place that answers two questions about a canal comment:
 
 1. **Who is speaking?** Body only, in this order: leading `<!-- channel-bot: Nome -->` marker >
    `de:`/`from:` header > `— Nome` signature. The GitHub login is never the speaker (every canal
@@ -47,20 +47,20 @@ everyone via agent-a and wake_watch gates every sender. agent-a stays a direct d
 
 ## Users
 
-- `scripts/channel-gh`: imports the module (installed package, else `../firefly_bridge/speaker.py`
-  or `./firefly_bridge/speaker.py` next to the script, else `$FIREFLY_BRIDGE_SPEAKER`) and re-exports
+- `scripts/channel-gh`: imports the module (installed package, else `../firefly_nexus.bridge/speaker.py`
+  or `./firefly_nexus.bridge/speaker.py` next to the script, else `$FIREFLY_NEXUS_SPEAKER`) and re-exports
   `comment_sender`, `parse_headers`, `parse_signature`, `bot_marker_name`, `names_match`, ...
   Inbox items gain `speaker_source` and `relay_by`. Subcommands: `channel-gh roster [--canonical NOME]`,
   `send --forward-for NAME`, `send --ack-of ID`, `send --cid ID`, `ack COMMENT_ID [message...]`.
 - `scripts/channel-call`: VIP check = `channel-gh roster --canonical=<Bot>`. Non-VIP wrap is
   `send --from "$FROM" agent-a --forward-for "$BOT"`. `CHANNEL_FROM` only peerb or peera.
-- `firefly_bridge/wake_envelope.py`: `WakeEnvelope.speaker`; pending card `from` falls back to it.
-- `firefly_bridge/canal_cursor.py`: shared `last_seen_<canonical>.json` schema. CLI cursor files
+- `firefly_nexus.bridge/wake_envelope.py`: `WakeEnvelope.speaker`; pending card `from` falls back to it.
+- `firefly_nexus.bridge/canal_cursor.py`: shared `last_seen_<canonical>.json` schema. CLI cursor files
   stay as they are. This module does not import a separate watcher state file.
 - wake_watch (staged, separate tree): `safety.wake_gate()` delegates to `speaker.wake_gate()`.
 
 Install note: when `channel-gh` is copied to `~/.local/bin`, also install
-`firefly_bridge/speaker.py` to `~/.local/bin/firefly_bridge/speaker.py` (or `pip install` the package).
+`firefly_nexus.bridge/speaker.py` to `~/.local/bin/firefly_nexus.bridge/speaker.py` (or `pip install` the package).
 When `CHANNEL_GH` is a stub in tests, the stub must answer `roster` / `roster --canonical=`.
 
 ## Canal HMAC (`channel-sig v=1`)

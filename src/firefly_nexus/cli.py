@@ -187,7 +187,7 @@ def _bridge_check(services: dict[str, registry.Service]) -> dict[str, Any]:
     try:
         from importlib.metadata import version as dist_version
 
-        compat_version = dist_version("firefly-bridge")
+        compat_version = dist_version("firefly-nexus")
     except Exception:  # noqa: BLE001
         compat_version = None
     if version is None:
@@ -201,10 +201,10 @@ def _bridge_check(services: dict[str, registry.Service]) -> dict[str, Any]:
         info.update(status="error", detail="the bridge service is not installed",
                     hint=f"install with: {INSTALL_HINT}")
     elif not registry.version_at_least(version, registry.MIN_BRIDGE_VERSION):
-        info.update(status="warn", detail=f"firefly-bridge {version} is older than {registry.MIN_BRIDGE_VERSION}; "
-                    "watch/join/HMAC expected by firefly-nexus 0.2.1 may be missing; upgrade firefly-bridge")
+        info.update(status="warn", detail=f"firefly-nexus {version} is older than {registry.MIN_BRIDGE_VERSION}; "
+                    "watch/join/HMAC expected by firefly-nexus 0.2.1 may be missing; upgrade firefly-nexus")
     else:
-        info.update(status="ok", detail=f"firefly-bridge {version} >= {registry.MIN_BRIDGE_VERSION}")
+        info.update(status="ok", detail=f"firefly-nexus {version} >= {registry.MIN_BRIDGE_VERSION}")
     if version is not None and svc is None:
         info["status"] = "warn" if info["status"] == "ok" else info["status"]
         info["detail"] += "; entry point 'bridge' in firefly_nexus.services not found"
@@ -213,9 +213,9 @@ def _bridge_check(services: dict[str, registry.Service]) -> dict[str, Any]:
         info["path_a_stdio"] = "unavailable"
     else:
         try:
-            importlib.import_module("firefly_nexus.bridge" if builtin else "firefly_bridge")
+            importlib.import_module("firefly_nexus.bridge" if builtin else "firefly_nexus.bridge")
             try:
-                importlib.import_module("firefly_nexus.bridge.local_mcp" if builtin else "firefly_bridge.local_mcp")
+                importlib.import_module("firefly_nexus.bridge.local_mcp" if builtin else "firefly_nexus.bridge.local_mcp")
             except ModuleNotFoundError:
                 pass
             info["path_a_stdio"] = "ok"
@@ -258,7 +258,7 @@ def _lock_status(path: Path) -> dict[str, Any]:
         except (OSError, UnicodeDecodeError):
             raw = "x"
         if not raw.strip():
-            # Advisory flock files (e.g. firefly-bridge .lock) hold no PID: never stale by PID.
+            # Advisory flock files (e.g. firefly-nexus .lock) hold no PID: never stale by PID.
             st["status"] = "no_pid"
             st["detail"] = "lock file holds no PID metadata (advisory lock); left untouched"
     return st

@@ -1,10 +1,10 @@
 # Ecosystem templates
 
-Ready-to-edit configs for connecting AI agents to a firefly-bridge mailbox Worker
+Ready-to-edit configs for connecting AI agents to a firefly-nexus mailbox Worker
 (deploy/cloudflare). Replace "bridge.example.com" with your hostname. Tokens never go in these
 files: use the OAuth sign-in the client offers, or an environment variable.
 
-Every template here is backed by the wire simulation in "python -m firefly_bridge.simulate"
+Every template here is backed by the wire simulation in "python -m firefly_nexus.bridge.simulate"
 (see docs/ECOSYSTEMS.md for the per-ecosystem results). Client UIs change; when a menu name
 differs, the URL, transport and auth shown here are what matters.
 

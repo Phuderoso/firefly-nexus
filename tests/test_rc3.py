@@ -28,7 +28,7 @@ def test_all_timers_reject_nonfinite_direct_env_and_toml(field, value, tmp_path)
     with pytest.raises(ConfigError):
         BridgeConfig(**{field: value}).validate(require_target=False)
     with pytest.raises(ConfigError):
-        load_config(env={"FIREFLY_BRIDGE_" + field.upper(): str(value)}, require_target=False)
+        load_config(env={"FIREFLY_NEXUS_" + field.upper(): str(value)}, require_target=False)
     path = tmp_path / "invalid.toml"
     path.write_text(f"{field} = {value}\n")
     with pytest.raises(ConfigError):
@@ -38,7 +38,7 @@ def test_all_timers_reject_nonfinite_direct_env_and_toml(field, value, tmp_path)
 def test_runtime_metadata_doctor_and_package_versions_agree(tmp_path):
     root = Path(__file__).parents[1]
     package_version = tomllib.loads((root / "pyproject.toml").read_text())["project"]["version"]
-    assert __version__ == package_version == "0.3.0"
+    assert __version__ == package_version == "0.3.1"
     assert doctor(BridgeConfig(state_dir=str(tmp_path)))["version"] == __version__
     source = (root / "src" / "firefly_nexus" / "bridge" / "daemon.py").read_text()
     assert '"version": __version__' in source

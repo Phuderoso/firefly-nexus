@@ -3,7 +3,7 @@
 The scripts under ``scripts/`` are shipped as package data in
 ``firefly_nexus/bridge/_channel_scripts/`` (see ``pyproject.toml``). Each console
 entry point runs the matching script with the current interpreter, so
-``pip install firefly-bridge`` also gives ``channel-gh``, ``channel-keygen``,
+``pip install firefly-nexus`` also gives ``channel-gh``, ``channel-keygen``,
 ``channel-knock`` and ``channel-call`` on PATH. The files in ``scripts/`` stay
 the source of truth; the build copies them.
 """

@@ -60,17 +60,17 @@ from firefly_nexus.bridge.wake_envelope import (
 )
 
 # Generic placeholders only. Deployment paths belong in
-# ~/.config/firefly-bridge/config.toml or FIREFLY_BRIDGE_* environment variables.
+# ~/.config/firefly-nexus/config.toml or FIREFLY_NEXUS_* environment variables.
 DEFAULT_SOCKET = "~/.grok/leader.sock"
 DEFAULT_SESSION_ID = "sess-example-0001"
-DEFAULT_WORKSPACE = "~/.local/share/firefly-bridge/workspace"
+DEFAULT_WORKSPACE = "~/.local/share/firefly-nexus/workspace"
 DEFAULT_GROK_BIN = "~/.grok/bin/grok"
-DEFAULT_LEDGER = "~/.local/state/firefly-bridge/ledger.json"
-DEFAULT_HOLD_PID_FILE = "~/.local/state/firefly-bridge/hold.pid"
-DEFAULT_APPROVALS_LOG = "~/.local/state/firefly-bridge/auto-approvals.jsonl"
-DEFAULT_WAKE_NOTES = "~/.local/share/firefly-bridge/wake-notes"
+DEFAULT_LEDGER = "~/.local/state/firefly-nexus/ledger.json"
+DEFAULT_HOLD_PID_FILE = "~/.local/state/firefly-nexus/hold.pid"
+DEFAULT_APPROVALS_LOG = "~/.local/state/firefly-nexus/auto-approvals.jsonl"
+DEFAULT_WAKE_NOTES = "~/.local/share/firefly-nexus/wake-notes"
 DEFAULT_UPDATES_JSONL = ""  # derived from session_cwd + session_id when empty
-DEFAULT_STATE_DIR = "~/.local/state/firefly-bridge"
+DEFAULT_STATE_DIR = "~/.local/state/firefly-nexus"
 
 
 class ChannelError(RuntimeError):
@@ -212,11 +212,11 @@ def load_channel_config(
     overrides: dict | None = None,
     env: dict | None = None,
 ) -> ChannelConfig:
-    """Load ChannelConfig from a TOML file and FIREFLY_BRIDGE_* env vars.
+    """Load ChannelConfig from a TOML file and FIREFLY_NEXUS_* env vars.
 
     Lookup order (later wins): built-in placeholders, optional [bridge] shared
-    keys, [channel] table, FIREFLY_BRIDGE_<FIELD>, then ``overrides`` (CLI).
-    The default file is ``$XDG_CONFIG_HOME/firefly-bridge/config.toml``.
+    keys, [channel] table, FIREFLY_NEXUS_<FIELD>, then ``overrides`` (CLI).
+    The default file is ``$XDG_CONFIG_HOME/firefly-nexus/config.toml``.
     """
     env = dict(os.environ if env is None else env)
     field_map = {f.name: f for f in fields(ChannelConfig)}
@@ -1057,7 +1057,7 @@ def run_channel_turn(
                 "method": "initialize",
                 "params": {
                     "protocolVersion": "0.1.0",
-                    "clientInfo": {"name": "firefly-bridge", "version": __version__},
+                    "clientInfo": {"name": "firefly-nexus", "version": __version__},
                     "capabilities": {},
                 },
             }

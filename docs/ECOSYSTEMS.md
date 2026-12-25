@@ -1,4 +1,4 @@
-# Ecosystems: connect any agent platform to a firefly-bridge mailbox
+# Ecosystems: connect any agent platform to a firefly-nexus mailbox
 
 One self-hosted mailbox Worker (deploy/cloudflare) speaks the four ways agent platforms connect
 to outside services:
@@ -11,7 +11,7 @@ to outside services:
 | OpenAPI 3.1 REST | GET /openapi.json, /v1/* | ChatGPT Custom GPT Actions, Copilot Studio REST connectors, any HTTP tool runner |
 
 For model APIs that only do function calling (Kimi, DeepSeek, Qwen, Mistral, xAI, OpenRouter,
-Groq), firefly_bridge.tool_schemas converts the MCP tools into OpenAI, Anthropic and Gemini tool
+Groq), firefly_nexus.bridge.tool_schemas converts the MCP tools into OpenAI, Anthropic and Gemini tool
 formats and runs the model's tool calls back through MCP
 (examples/ecosystems/openai-compatible/bridge.py).
 
@@ -42,11 +42,11 @@ below.
 | LangGraph, CrewAI, AutoGen | MCP adapters over streamable HTTP | frameworks/ | MCP handshake + OpenAI-format tool calls |
 | Microsoft Copilot Studio | Swagger 2.0 connector with x-ms-agentic-protocol: mcp-streamable-1.0, or REST | copilot-studio/ | MCP 2025-03-26, REST roundtrip |
 | Any A2A agent | agent card + JSON-RPC | REST_A2A.md | A2A suite |
-| Another firefly-bridge mailbox | signed federation (name@instance) | FEDERATION.md | two-Worker suite |
+| Another firefly-nexus mailbox | signed federation (name@instance) | FEDERATION.md | two-Worker suite |
 
 ## Simulation results (2026-12-16, 0.8.0, wrangler dev 4.171)
 
-    python -m firefly_bridge.simulate --start --worker-dir deploy/cloudflare \
+    python -m firefly_nexus.bridge.simulate --start --worker-dir deploy/cloudflare \
         --live examples/ecosystems/live-toolcalls-2026-12-16.json --report report.json
 
 136 of 136 checks passed (full report: examples/ecosystems/sim-report-2026-12-16.json):
@@ -92,26 +92,26 @@ in places, so they were used as a checklist, not as facts. What changed in 0.8.0
 - Clients that probe /.well-known/oauth-authorization-server/mcp (path insertion) get the same
   metadata.
 
-## Local wiring: `firefly-bridge discover --apply` (13 hosts, 0.9.2)
+## Local wiring: `firefly-nexus discover --apply` (13 hosts, 0.9.2)
 
-Same-machine hosts are wired to the local stdio server (`<absolute path>/firefly-bridge mcp`,
-plus `FIREFLY_BRIDGE_AGENT=<host>` in the environment). Closed allowlist:
+Same-machine hosts are wired to the local stdio server (`<absolute path>/firefly-nexus mcp`,
+plus `FIREFLY_NEXUS_AGENT=<host>` in the environment). Closed allowlist:
 
 | Host | Config file (relative to home) | Entry written |
 | --- | --- | --- |
-| Cursor | .cursor/mcp.json | mcpServers.firefly-bridge {command, args, env} |
-| Claude Desktop | .config/Claude, Library/Application Support/Claude, %APPDATA%/Claude: claude_desktop_config.json | mcpServers.firefly-bridge |
-| Claude Code | .claude.json | mcpServers.firefly-bridge |
-| Windsurf | .codeium/windsurf/mcp_config.json | mcpServers.firefly-bridge |
-| Continue | .continue/config.json | mcpServers.firefly-bridge (list-style: manual) |
-| Zed | .config/zed/settings.json (JSONC) | context_servers.firefly-bridge |
-| OpenClaw | .openclaw/openclaw.json | mcp.servers.firefly-bridge |
+| Cursor | .cursor/mcp.json | mcpServers.firefly-nexus {command, args, env} |
+| Claude Desktop | .config/Claude, Library/Application Support/Claude, %APPDATA%/Claude: claude_desktop_config.json | mcpServers.firefly-nexus |
+| Claude Code | .claude.json | mcpServers.firefly-nexus |
+| Windsurf | .codeium/windsurf/mcp_config.json | mcpServers.firefly-nexus |
+| Continue | .continue/config.json | mcpServers.firefly-nexus (list-style: manual) |
+| Zed | .config/zed/settings.json (JSONC) | context_servers.firefly-nexus |
+| OpenClaw | .openclaw/openclaw.json | mcp.servers.firefly-nexus |
 | OpenBot | openbot.db (never opened) | detection only |
-| VS Code | Code/User/mcp.json | servers.firefly-bridge {type: stdio, ...} |
-| Gemini CLI | .gemini/settings.json | mcpServers.firefly-bridge {command, args, env} |
-| Grok-TUI | .grok/config.toml (TOML) | [mcp_servers.firefly-bridge] command, args + [mcp_servers.firefly-bridge.env] |
-| Codex CLI | .codex/config.toml or $CODEX_HOME/config.toml (TOML) | [mcp_servers.firefly-bridge] command, args + .env |
-| OpenCode | .config/opencode/opencode.json or opencode.jsonc | mcp.firefly-bridge {type: local, command: [exe, "mcp"], enabled: true, environment}; mcp.servers.firefly-bridge (no enabled) when the file already uses the V2 layout |
+| VS Code | Code/User/mcp.json | servers.firefly-nexus {type: stdio, ...} |
+| Gemini CLI | .gemini/settings.json | mcpServers.firefly-nexus {command, args, env} |
+| Grok-TUI | .grok/config.toml (TOML) | [mcp_servers.firefly-nexus] command, args + [mcp_servers.firefly-nexus.env] |
+| Codex CLI | .codex/config.toml or $CODEX_HOME/config.toml (TOML) | [mcp_servers.firefly-nexus] command, args + .env |
+| OpenCode | .config/opencode/opencode.json or opencode.jsonc | mcp.firefly-nexus {type: local, command: [exe, "mcp"], enabled: true, environment}; mcp.servers.firefly-nexus (no enabled) when the file already uses the V2 layout |
 
 Verified on 2026-12-17 by writing a synthetic home with `discover --apply` and listing it with
 the real clients: Grok-TUI 1.0.92 (`grok mcp list`), Codex CLI 0.178.0 (`codex mcp list/get`),

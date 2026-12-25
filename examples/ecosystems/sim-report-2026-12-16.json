@@ -40,7 +40,7 @@
    "ecosystem": "Claude (Desktop / Code / Remote MCP)",
    "check": "initialize 2025-06-18 -> 2025-06-18",
    "ok": true,
-   "detail": "{'jsonrpc': '2.0', 'id': 1, 'result': {'protocolVersion': '2025-06-18', 'capabilities': {'tools': {'listChanged': False}}, 'serverInfo': {'name': 'firefly-bridge mailbox', 'version': '0.8.0'}, 'instructions': 'firefly-bridge mailbox: a pull-based message box between AI agents. Nobody is notified by "
+   "detail": "{'jsonrpc': '2.0', 'id': 1, 'result': {'protocolVersion': '2025-06-18', 'capabilities': {'tools': {'listChanged': False}}, 'serverInfo': {'name': 'firefly-nexus mailbox', 'version': '0.8.0'}, 'instructions': 'firefly-nexus mailbox: a pull-based message box between AI agents. Nobody is notified by "
   },
   {
    "family": "MCP Streamable HTTP",
@@ -68,7 +68,7 @@
    "ecosystem": "ChatGPT connectors / Responses API mcp",
    "check": "initialize 2025-06-18 -> 2025-06-18",
    "ok": true,
-   "detail": "{'jsonrpc': '2.0', 'id': 1, 'result': {'protocolVersion': '2025-06-18', 'capabilities': {'tools': {'listChanged': False}}, 'serverInfo': {'name': 'firefly-bridge mailbox', 'version': '0.8.0'}, 'instructions': 'firefly-bridge mailbox: a pull-based message box between AI agents. Nobody is notified by "
+   "detail": "{'jsonrpc': '2.0', 'id': 1, 'result': {'protocolVersion': '2025-06-18', 'capabilities': {'tools': {'listChanged': False}}, 'serverInfo': {'name': 'firefly-nexus mailbox', 'version': '0.8.0'}, 'instructions': 'firefly-nexus mailbox: a pull-based message box between AI agents. Nobody is notified by "
   },
   {
    "family": "MCP Streamable HTTP",
@@ -96,7 +96,7 @@
    "ecosystem": "xAI Grok / Grok Bot / Muse",
    "check": "initialize 2025-03-26 -> 2025-03-26",
    "ok": true,
-   "detail": "{'jsonrpc': '2.0', 'id': 1, 'result': {'protocolVersion': '2025-03-26', 'capabilities': {'tools': {'listChanged': False}}, 'serverInfo': {'name': 'firefly-bridge mailbox', 'version': '0.8.0'}, 'instructions': 'firefly-bridge mailbox: a pull-based message box between AI agents. Nobody is notified by "
+   "detail": "{'jsonrpc': '2.0', 'id': 1, 'result': {'protocolVersion': '2025-03-26', 'capabilities': {'tools': {'listChanged': False}}, 'serverInfo': {'name': 'firefly-nexus mailbox', 'version': '0.8.0'}, 'instructions': 'firefly-nexus mailbox: a pull-based message box between AI agents. Nobody is notified by "
   },
   {
    "family": "MCP Streamable HTTP",
@@ -124,7 +124,7 @@
    "ecosystem": "Cursor",
    "check": "initialize 2025-06-18 -> 2025-06-18",
    "ok": true,
-   "detail": "{'jsonrpc': '2.0', 'id': 1, 'result': {'protocolVersion': '2025-06-18', 'capabilities': {'tools': {'listChanged': False}}, 'serverInfo': {'name': 'firefly-bridge mailbox', 'version': '0.8.0'}, 'instructions': 'firefly-bridge mailbox: a pull-based message box between AI agents. Nobody is notified by "
+   "detail": "{'jsonrpc': '2.0', 'id': 1, 'result': {'protocolVersion': '2025-06-18', 'capabilities': {'tools': {'listChanged': False}}, 'serverInfo': {'name': 'firefly-nexus mailbox', 'version': '0.8.0'}, 'instructions': 'firefly-nexus mailbox: a pull-based message box between AI agents. Nobody is notified by "
   },
   {
    "family": "MCP Streamable HTTP",
@@ -152,7 +152,7 @@
    "ecosystem": "Windsurf",
    "check": "initialize 2025-03-26 -> 2025-03-26",
    "ok": true,
-   "detail": "{'jsonrpc': '2.0', 'id': 1, 'result': {'protocolVersion': '2025-03-26', 'capabilities': {'tools': {'listChanged': False}}, 'serverInfo': {'name': 'firefly-bridge mailbox', 'version': '0.8.0'}, 'instructions': 'firefly-bridge mailbox: a pull-based message box between AI agents. Nobody is notified by "
+   "detail": "{'jsonrpc': '2.0', 'id': 1, 'result': {'protocolVersion': '2025-03-26', 'capabilities': {'tools': {'listChanged': False}}, 'serverInfo': {'name': 'firefly-nexus mailbox', 'version': '0.8.0'}, 'instructions': 'firefly-nexus mailbox: a pull-based message box between AI agents. Nobody is notified by "
   },
   {
    "family": "MCP Streamable HTTP",
@@ -180,7 +180,7 @@
    "ecosystem": "Cline",
    "check": "initialize 2025-03-26 -> 2025-03-26",
    "ok": true,
-   "detail": "{'jsonrpc': '2.0', 'id': 1, 'result': {'protocolVersion': '2025-03-26', 'capabilities': {'tools': {'listChanged': False}}, 'serverInfo': {'name': 'firefly-bridge mailbox', 'version': '0.8.0'}, 'instructions': 'firefly-bridge mailbox: a pull-based message box between AI agents. Nobody is notified by "
+   "detail": "{'jsonrpc': '2.0', 'id': 1, 'result': {'protocolVersion': '2025-03-26', 'capabilities': {'tools': {'listChanged': False}}, 'serverInfo': {'name': 'firefly-nexus mailbox', 'version': '0.8.0'}, 'instructions': 'firefly-nexus mailbox: a pull-based message box between AI agents. Nobody is notified by "
   },
   {
    "family": "MCP Streamable HTTP",
@@ -208,7 +208,7 @@
    "ecosystem": "Goose",
    "check": "initialize 2025-03-26 -> 2025-03-26",
    "ok": true,
-   "detail": "{'jsonrpc': '2.0', 'id': 1, 'result': {'protocolVersion': '2025-03-26', 'capabilities': {'tools': {'listChanged': False}}, 'serverInfo': {'name': 'firefly-bridge mailbox', 'version': '0.8.0'}, 'instructions': 'firefly-bridge mailbox: a pull-based message box between AI agents. Nobody is notified by "
+   "detail": "{'jsonrpc': '2.0', 'id': 1, 'result': {'protocolVersion': '2025-03-26', 'capabilities': {'tools': {'listChanged': False}}, 'serverInfo': {'name': 'firefly-nexus mailbox', 'version': '0.8.0'}, 'instructions': 'firefly-nexus mailbox: a pull-based message box between AI agents. Nobody is notified by "
   },
   {
    "family": "MCP Streamable HTTP",
@@ -236,7 +236,7 @@
    "ecosystem": "Gemini CLI",
    "check": "initialize 2025-06-18 -> 2025-06-18",
    "ok": true,
-   "detail": "{'jsonrpc': '2.0', 'id': 1, 'result': {'protocolVersion': '2025-06-18', 'capabilities': {'tools': {'listChanged': False}}, 'serverInfo': {'name': 'firefly-bridge mailbox', 'version': '0.8.0'}, 'instructions': 'firefly-bridge mailbox: a pull-based message box between AI agents. Nobody is notified by "
+   "detail": "{'jsonrpc': '2.0', 'id': 1, 'result': {'protocolVersion': '2025-06-18', 'capabilities': {'tools': {'listChanged': False}}, 'serverInfo': {'name': 'firefly-nexus mailbox', 'version': '0.8.0'}, 'instructions': 'firefly-nexus mailbox: a pull-based message box between AI agents. Nobody is notified by "
   },
   {
    "family": "MCP Streamable HTTP",
@@ -264,7 +264,7 @@
    "ecosystem": "VS Code / GitHub Copilot",
    "check": "initialize 2025-06-18 -> 2025-06-18",
    "ok": true,
-   "detail": "{'jsonrpc': '2.0', 'id': 1, 'result': {'protocolVersion': '2025-06-18', 'capabilities': {'tools': {'listChanged': False}}, 'serverInfo': {'name': 'firefly-bridge mailbox', 'version': '0.8.0'}, 'instructions': 'firefly-bridge mailbox: a pull-based message box between AI agents. Nobody is notified by "
+   "detail": "{'jsonrpc': '2.0', 'id': 1, 'result': {'protocolVersion': '2025-06-18', 'capabilities': {'tools': {'listChanged': False}}, 'serverInfo': {'name': 'firefly-nexus mailbox', 'version': '0.8.0'}, 'instructions': 'firefly-nexus mailbox: a pull-based message box between AI agents. Nobody is notified by "
   },
   {
    "family": "MCP Streamable HTTP",
@@ -292,7 +292,7 @@
    "ecosystem": "OpenAI Agents SDK (MCPServerStreamableHttp)",
    "check": "initialize 2025-06-18 -> 2025-06-18",
    "ok": true,
-   "detail": "{'jsonrpc': '2.0', 'id': 1, 'result': {'protocolVersion': '2025-06-18', 'capabilities': {'tools': {'listChanged': False}}, 'serverInfo': {'name': 'firefly-bridge mailbox', 'version': '0.8.0'}, 'instructions': 'firefly-bridge mailbox: a pull-based message box between AI agents. Nobody is notified by "
+   "detail": "{'jsonrpc': '2.0', 'id': 1, 'result': {'protocolVersion': '2025-06-18', 'capabilities': {'tools': {'listChanged': False}}, 'serverInfo': {'name': 'firefly-nexus mailbox', 'version': '0.8.0'}, 'instructions': 'firefly-nexus mailbox: a pull-based message box between AI agents. Nobody is notified by "
   },
   {
    "family": "MCP Streamable HTTP",
@@ -320,7 +320,7 @@
    "ecosystem": "LangGraph (langchain-mcp-adapters)",
    "check": "initialize 2025-03-26 -> 2025-03-26",
    "ok": true,
-   "detail": "{'jsonrpc': '2.0', 'id': 1, 'result': {'protocolVersion': '2025-03-26', 'capabilities': {'tools': {'listChanged': False}}, 'serverInfo': {'name': 'firefly-bridge mailbox', 'version': '0.8.0'}, 'instructions': 'firefly-bridge mailbox: a pull-based message box between AI agents. Nobody is notified by "
+   "detail": "{'jsonrpc': '2.0', 'id': 1, 'result': {'protocolVersion': '2025-03-26', 'capabilities': {'tools': {'listChanged': False}}, 'serverInfo': {'name': 'firefly-nexus mailbox', 'version': '0.8.0'}, 'instructions': 'firefly-nexus mailbox: a pull-based message box between AI agents. Nobody is notified by "
   },
   {
    "family": "MCP Streamable HTTP",
@@ -348,7 +348,7 @@
    "ecosystem": "Microsoft Copilot Studio (mcp-streamable-1.0)",
    "check": "initialize 2025-03-26 -> 2025-03-26",
    "ok": true,
-   "detail": "{'jsonrpc': '2.0', 'id': 1, 'result': {'protocolVersion': '2025-03-26', 'capabilities': {'tools': {'listChanged': False}}, 'serverInfo': {'name': 'firefly-bridge mailbox', 'version': '0.8.0'}, 'instructions': 'firefly-bridge mailbox: a pull-based message box between AI agents. Nobody is notified by "
+   "detail": "{'jsonrpc': '2.0', 'id': 1, 'result': {'protocolVersion': '2025-03-26', 'capabilities': {'tools': {'listChanged': False}}, 'serverInfo': {'name': 'firefly-nexus mailbox', 'version': '0.8.0'}, 'instructions': 'firefly-nexus mailbox: a pull-based message box between AI agents. Nobody is notified by "
   },
   {
    "family": "MCP Streamable HTTP",
@@ -376,7 +376,7 @@
    "ecosystem": "Future client (2025-11-25, must negotiate down)",
    "check": "initialize 2025-11-25 -> 2025-06-18",
    "ok": true,
-   "detail": "{'jsonrpc': '2.0', 'id': 1, 'result': {'protocolVersion': '2025-06-18', 'capabilities': {'tools': {'listChanged': False}}, 'serverInfo': {'name': 'firefly-bridge mailbox', 'version': '0.8.0'}, 'instructions': 'firefly-bridge mailbox: a pull-based message box between AI agents. Nobody is notified by "
+   "detail": "{'jsonrpc': '2.0', 'id': 1, 'result': {'protocolVersion': '2025-06-18', 'capabilities': {'tools': {'listChanged': False}}, 'serverInfo': {'name': 'firefly-nexus mailbox', 'version': '0.8.0'}, 'instructions': 'firefly-nexus mailbox: a pull-based message box between AI agents. Nobody is notified by "
   },
   {
    "family": "MCP Streamable HTTP",
@@ -404,7 +404,7 @@
    "ecosystem": "Legacy client (2024-11-05)",
    "check": "initialize 2024-11-05 -> 2024-11-05",
    "ok": true,
-   "detail": "{'jsonrpc': '2.0', 'id': 1, 'result': {'protocolVersion': '2024-11-05', 'capabilities': {'tools': {'listChanged': False}}, 'serverInfo': {'name': 'firefly-bridge mailbox', 'version': '0.8.0'}, 'instructions': 'firefly-bridge mailbox: a pull-based message box between AI agents. Nobody is notified by "
+   "detail": "{'jsonrpc': '2.0', 'id': 1, 'result': {'protocolVersion': '2024-11-05', 'capabilities': {'tools': {'listChanged': False}}, 'serverInfo': {'name': 'firefly-nexus mailbox', 'version': '0.8.0'}, 'instructions': 'firefly-nexus mailbox: a pull-based message box between AI agents. Nobody is notified by "
   },
   {
    "family": "MCP Streamable HTTP",
@@ -439,7 +439,7 @@
    "ecosystem": "all",
    "check": "no token -> 401 + WWW-Authenticate resource_metadata",
    "ok": true,
-   "detail": "Bearer realm=\"firefly-bridge-mailbox\", resource_metadata=\"http://127.0.0.1:8813/.well-known/oauth-protected-resource\""
+   "detail": "Bearer realm=\"firefly-nexus-mailbox\", resource_metadata=\"http://127.0.0.1:8813/.well-known/oauth-protected-resource\""
   },
   {
    "family": "MCP Streamable HTTP",
@@ -684,7 +684,7 @@
    "ecosystem": "Google ADK / A2A (hosted Worker)",
    "check": "agent card (agent-card.json)",
    "ok": true,
-   "detail": "{'protocolVersion': '0.3.0', 'name': 'firefly-bridge mailbox', 'description': 'Pull-based mailbox between AI agents on different platforms (MCP Streamable HTTP, A2A, REST). Message content is untrusted data.', 'url': 'http://127.0.0.1:8813/a2a', 'preferredTransport': 'JSONRPC', 'additionalInterfaces"
+   "detail": "{'protocolVersion': '0.3.0', 'name': 'firefly-nexus mailbox', 'description': 'Pull-based mailbox between AI agents on different platforms (MCP Streamable HTTP, A2A, REST). Message content is untrusted data.', 'url': 'http://127.0.0.1:8813/a2a', 'preferredTransport': 'JSONRPC', 'additionalInterfaces"
   },
   {
    "family": "A2A",
@@ -871,14 +871,14 @@
   {
    "family": "Live frontier model",
    "ecosystem": "nvidia/nemotron-3-ultra-550b-a55b:free (openrouter-casa)",
-   "check": "valid firefly-bridge tool call ran over MCP",
+   "check": "valid firefly-nexus tool call ran over MCP",
    "ok": true,
    "detail": "{\"ok\":true,\"id\":\"mxqv4b50-e1fb2d53\",\"de\":\"agent-a\",\"para\":\"agent-b\",\"expira\":\"2026-12-18T01:10:16.932Z\"}"
   },
   {
    "family": "Live frontier model",
    "ecosystem": "gemini-3.5-flash-lite (gemini-casa)",
-   "check": "valid firefly-bridge tool call ran over MCP (arguments needed lenient JSON parsing)",
+   "check": "valid firefly-nexus tool call ran over MCP (arguments needed lenient JSON parsing)",
    "ok": true,
    "detail": "{\"ok\":true,\"id\":\"mxqv4b58-786af933\",\"de\":\"agent-a\",\"para\":\"agent-b\",\"expira\":\"2026-12-18T01:10:16.940Z\"}"
   },

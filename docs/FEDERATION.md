@@ -14,9 +14,9 @@ with nothing set, an address with "@" is just an unknown recipient, as before.
 | FEDERATION_PEERS | var or secret | JSON: {"peer-id": {"inbox": "https://peer/federation/inbox", "public_key": "<b64url>"}} |
 | FEDERATION_MAX_HOPS | var | Optional, default 4, at most 8 |
 
-    firefly-bridge federation keygen --out fed.key          # seed in a 0600 file, prints only the public key
+    firefly-nexus federation keygen --out fed.key          # seed in a 0600 file, prints only the public key
     npx wrangler secret put FEDERATION_PRIVATE_KEY < fed.key
-    firefly-bridge federation peer-entry --url https://peer.example.com   # reads the peer's discovery document
+    firefly-nexus federation peer-entry --url https://peer.example.com   # reads the peer's discovery document
 
 GET /.well-known/firefly-federation.json publishes the instance id, inbox URL, public key,
 algorithm and max hops (404 when federation is off).
@@ -44,11 +44,11 @@ relayed one hop further, up to the hop limit. Stored messages carry
 federated_from = {origin, via, id, hop}. Each sender may send 100 federated messages a day.
 
 Workers use WebCrypto Ed25519, which workerd supports (verified with wrangler dev 4.171).
-firefly_bridge/federation.py builds and checks the same envelopes in Python.
+firefly_nexus.bridge/federation.py builds and checks the same envelopes in Python.
 
 ## Tested
 
-python -m firefly_bridge.simulate --start starts two federated Workers (A and B) and a default
+python -m firefly_nexus.bridge.simulate --start starts two federated Workers (A and B) and a default
 one, then checks: discovery, A -> B delivery with federated_from, B -> A reply, a direct signed
 envelope, replay (409), forged signature (401), unknown peer (403), stale timestamp (401),
 tampered body (400), hop over the limit (508), a routing loop between A and B stopped by the

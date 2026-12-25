@@ -1,4 +1,4 @@
-"""Canal HMAC (channel-sig v=1) in firefly_bridge.speaker + owner-wake hardening.
+"""Canal HMAC (channel-sig v=1) in firefly_nexus.bridge.speaker + owner-wake hardening.
 
 Point 1: channel-gh signs canal comments with the speaker SIG_LINE and verifies with the
          config keyring. Point 4: a forged owner claim (no / bad / wrong-signer signature) never
@@ -39,7 +39,7 @@ TS = int(sp._parse_created(CREATED))
 
 @pytest.fixture(autouse=True)
 def _example_roster(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
-    monkeypatch.setenv("FIREFLY_BRIDGE_CONFIG", str(EXAMPLE))
+    monkeypatch.setenv("FIREFLY_NEXUS_CONFIG", str(EXAMPLE))
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     monkeypatch.delenv("CHANNEL_FROM", raising=False)
     sp.use_config(None)

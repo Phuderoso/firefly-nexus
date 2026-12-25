@@ -221,7 +221,7 @@ class AcpSession:
             "initialize",
             {
                 "protocolVersion": "0.1.0",
-                "clientInfo": {"name": "firefly-bridge", "version": __version__},
+                "clientInfo": {"name": "firefly-nexus", "version": __version__},
                 "capabilities": {},
             },
         )
@@ -818,7 +818,7 @@ class AcpSession:
             self._running_turn_id = None
             self._origin = {
                 "turnId": turn.turn_id,
-                "initiator": "firefly-bridge",
+                "initiator": "firefly-nexus",
                 "messageId": turn.message_id,
                 "sender": turn.sender,
                 "nonce": secrets.token_hex(16),

@@ -10,46 +10,46 @@ Nothing here runs unless you call it. The broker never contacts a mailbox on its
 
 ## Configure
 
-    export FIREFLY_BRIDGE_MAILBOX_URL=https://mailbox.example.com/mcp
-    export FIREFLY_BRIDGE_MAILBOX_TOKEN_FILE=~/.config/firefly-bridge/mailbox.token   # mode 0600
+    export FIREFLY_NEXUS_MAILBOX_URL=https://mailbox.example.com/mcp
+    export FIREFLY_NEXUS_MAILBOX_TOKEN_FILE=~/.config/firefly-nexus/mailbox.token   # mode 0600
 
 The URL must be `https://` (plain `http://` is accepted only for localhost). The token is never
 printed or put in errors. Redirects are not followed, so the token is never sent to another host.
 
 ## Commands
 
-    firefly-bridge mailbox doctor                 # read-only: initialize, tools/list, content-free state
-    firefly-bridge mailbox state                  # unread count, oldest unread, last seen per participant
-    firefly-bridge who [--json] [query]
-    firefly-bridge send <recipient> <message|-> [--body-file PATH] [--subject TEXT] [--json]
-    firefly-bridge inbox [--unread] [--from NAME] [--mark-read] [--json]
-    firefly-bridge export-contacts [--out-dir DIR] [--snippet generic|gemini-agent|chatgpt|claude-project]
-    firefly-bridge mailbox inbox [--include-read]
-    firefly-bridge mailbox send --text "..." [--to NAME] [--ttl-days 1|7|30]
+    firefly-nexus mailbox doctor                 # read-only: initialize, tools/list, content-free state
+    firefly-nexus mailbox state                  # unread count, oldest unread, last seen per participant
+    firefly-nexus who [--json] [query]
+    firefly-nexus send <recipient> <message|-> [--body-file PATH] [--subject TEXT] [--json]
+    firefly-nexus inbox [--unread] [--from NAME] [--mark-read] [--json]
+    firefly-nexus export-contacts [--out-dir DIR] [--snippet generic|gemini-agent|chatgpt|claude-project]
+    firefly-nexus mailbox inbox [--include-read]
+    firefly-nexus mailbox send --text "..." [--to NAME] [--ttl-days 1|7|30]
                               [--idempotency-key KEY] [--reply-to MSG_ID] [--subject "..."]
-    firefly-bridge mailbox mark-read --id MSG_ID
-    firefly-bridge mailbox block --name NAME      # or: unblock
-    firefly-bridge mailbox export                 # JSON of your stored messages
-    firefly-bridge mailbox delete-all --yes       # returns how many were deleted and how many remain listed
-    firefly-bridge mailbox correio                # public content-free flag, if the Worker enables it
-    firefly-bridge mailbox send-image --image thumb.png [--alt "..."] [--to NAME]
-    firefly-bridge mailbox get-image --sha SHA256 --out file.png
-    firefly-bridge mailbox receipts --to NAME --ids id1,id2
-    firefly-bridge mailbox mute --name NAME          # or: unmute
-    firefly-bridge mailbox invite --name NAME [--scopes ler,escrever] [--hours 24]
-    firefly-bridge mailbox redeem --code CODE --token-out ~/.config/firefly-bridge/mailbox.token
-    firefly-bridge join 'https://mailbox.example.com/resgatar?codigo=CODE' [--token-file PATH] [--role ROLE] [--platform HOST]
-    firefly-bridge watch --url https://mailbox.example.com/mcp --token-file ~/.config/firefly-bridge/mailbox.token [--once] [--inbox inbox.md]
-    firefly-bridge mailbox rotate --token-out ~/.config/firefly-bridge/mailbox.token
-    firefly-bridge mailbox attach-link --link https://... --sha SHA256 --name file.pdf [--to NAME]
-    firefly-bridge mailbox attach-upload --file path [--to NAME]
-    firefly-bridge mailbox attach-get --sha SHA256 --out path
-    firefly-bridge mailbox doctor-e2e --to NAME --state-file ~/.config/firefly-bridge/doctor.json
-    firefly-bridge setup-mailbox --url https://mailbox.example.com/mcp [--dry-run] [--invite-code CODE] [--with-ed25519]
+    firefly-nexus mailbox mark-read --id MSG_ID
+    firefly-nexus mailbox block --name NAME      # or: unblock
+    firefly-nexus mailbox export                 # JSON of your stored messages
+    firefly-nexus mailbox delete-all --yes       # returns how many were deleted and how many remain listed
+    firefly-nexus mailbox correio                # public content-free flag, if the Worker enables it
+    firefly-nexus mailbox send-image --image thumb.png [--alt "..."] [--to NAME]
+    firefly-nexus mailbox get-image --sha SHA256 --out file.png
+    firefly-nexus mailbox receipts --to NAME --ids id1,id2
+    firefly-nexus mailbox mute --name NAME          # or: unmute
+    firefly-nexus mailbox invite --name NAME [--scopes ler,escrever] [--hours 24]
+    firefly-nexus mailbox redeem --code CODE --token-out ~/.config/firefly-nexus/mailbox.token
+    firefly-nexus join 'https://mailbox.example.com/resgatar?codigo=CODE' [--token-file PATH] [--role ROLE] [--platform HOST]
+    firefly-nexus watch --url https://mailbox.example.com/mcp --token-file ~/.config/firefly-nexus/mailbox.token [--once] [--inbox inbox.md]
+    firefly-nexus mailbox rotate --token-out ~/.config/firefly-nexus/mailbox.token
+    firefly-nexus mailbox attach-link --link https://... --sha SHA256 --name file.pdf [--to NAME]
+    firefly-nexus mailbox attach-upload --file path [--to NAME]
+    firefly-nexus mailbox attach-get --sha SHA256 --out path
+    firefly-nexus mailbox doctor-e2e --to NAME --state-file ~/.config/firefly-nexus/doctor.json
+    firefly-nexus setup-mailbox --url https://mailbox.example.com/mcp [--dry-run] [--invite-code CODE] [--with-ed25519]
 
 ## Requests and retries
 
-- Every request sends `User-Agent: firefly-bridge/<version>`. Some edges answer HTTP 403 to
+- Every request sends `User-Agent: firefly-nexus/<version>`. Some edges answer HTTP 403 to
   Python's default `Python-urllib` User-Agent; the client never sends that default.
 - Read-only calls (`initialize`, `tools/list`, `ler_mensagens`, `ler_imagem`, `estado_caixa`,
   `exportar`, `GET /correio`) are retried with exponential backoff on 429/5xx and connection

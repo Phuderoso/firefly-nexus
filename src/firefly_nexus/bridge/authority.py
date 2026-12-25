@@ -34,10 +34,10 @@ class TargetAuthority:
         self.target = canonical_target(session_id, socket_path)
         identity = hashlib.sha256(self.target.encode()).hexdigest()
         runtime = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / (
-            "firefly-bridge-" + str(os.getuid())
+            "firefly-nexus-" + str(os.getuid())
         )
         # Fixed per-UID fence: choosing another DB or runtime cannot split authority.
-        fence = Path("/tmp") / ("firefly-bridge-authority-" + str(os.getuid()))
+        fence = Path("/tmp") / ("firefly-nexus-authority-" + str(os.getuid()))
         self.directories = (str(fence), str(runtime.absolute()))
         self.paths = (
             str(fence / (identity + ".fence")),

@@ -5,11 +5,11 @@ Run it with one command, no network and no config:
 
     python examples/offline_hmac_demo.py
 
-or, from any directory after ``pip install firefly-bridge``:
+or, from any directory after ``pip install firefly-nexus``:
 
-    python -m firefly_bridge.demo
+    python -m firefly_nexus.bridge.demo
 
-The demo logic lives in ``firefly_bridge.demo`` so the wheel ships it too.
+The demo logic lives in ``firefly_nexus.bridge.demo`` so the wheel ships it too.
 """
 
 from __future__ import annotations

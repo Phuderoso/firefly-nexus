@@ -1,6 +1,6 @@
 # Outbox persistente (`[channel_queue]`)
 
-A fila do firefly-bridge pode gravar o estado em disco para sobreviver a um restart do daemon.
+A fila do firefly-nexus pode gravar o estado em disco para sobreviver a um restart do daemon.
 
 ## Liga / desliga
 

@@ -36,7 +36,7 @@ running discover (a venv install keeps working when the AI host has a different 
 --apply is opt-in and also needs --yes (explicit consent). It prints the plan, creates a
 timestamped backup of each JSON it changes, writes atomically (temp file + rename), touches
 only the "nexus" entry at the host's global level, preserves every other entry, and
-writes ~/.firefly-bridge/registry.json with mode 0600 (metadata only, never secrets).
+writes ~/.firefly-nexus/registry.json with mode 0600 (metadata only, never secrets).
 """
 
 from __future__ import annotations
@@ -53,7 +53,7 @@ from pathlib import Path
 from typing import Any
 
 ENTRY_NAME = "nexus"  # connector name written by discover --apply (0.3.0)
-LEGACY_ENTRY_NAMES = ("firefly-bridge",)  # entries written by firefly-bridge <= 0.11 count as present
+LEGACY_ENTRY_NAMES: tuple[str, ...] = ()  # entries written by firefly-nexus <= 0.11 count as present
 DB_SUFFIXES = (".db", ".sqlite", ".sqlite3", ".db-wal", ".db-shm", ".sqlite-wal", ".sqlite-shm")
 DEFAULT_COMMAND = ["firefly-nexus", "mcp"]  # local-first stdio MCP server (alias: local-mcp)
 
@@ -137,12 +137,12 @@ def resolve_command() -> list[str]:
     """Absolute command for the local stdio MCP server, robust to venv installs.
 
     Order: the firefly-nexus script next to the running interpreter (venv/bin or Scripts),
-    then firefly-nexus on PATH, then the compatibility script firefly-bridge (same places),
+    then firefly-nexus on PATH,
     then <python> -m firefly_nexus mcp. The optional `nexus` shortcut is never used,
     because the bare name `nexus` on PATH may belong to another program.
     """
     exe_dir = Path(sys.executable).parent if sys.executable else None
-    for base_name in ("firefly-nexus", "firefly-bridge"):
+    for base_name in ("firefly-nexus",):
         names = (base_name + ".exe", base_name) if os.name == "nt" else (base_name,)
         if exe_dir is not None:
             for n in names:
@@ -290,7 +290,7 @@ def scan(home: str | Path | None = None) -> list[dict[str, Any]]:
                 row["schema"] = "v2"
             row["mcp_section"] = present
             row["servers"] = names
-            row["has_firefly_bridge"] = any(n in names for n in (ENTRY_NAME, *LEGACY_ENTRY_NAMES))
+            row["has_nexus"] = any(n in names for n in (ENTRY_NAME, *LEGACY_ENTRY_NAMES))
             row["apply_supported"] = h["host"] != "continue" or not isinstance(_section_node(data, h["section"]), list)
             if p.is_symlink():
                 row["symlink"] = True
@@ -331,7 +331,7 @@ def plan(rows: list[dict[str, Any]], home: str | Path | None = None,
                 steps.append({"host": r["host"], "config": r.get("config") or "-",
                               "action": "none (" + r["status"] + "; nothing to edit for this host)"})
             continue
-        if r.get("has_firefly_bridge"):
+        if r.get("has_nexus"):
             steps.append({"host": r["host"], "config": r["config"], "action": "none (nexus entry already present)"})
         elif r.get("symlink"):
             steps.append({"host": r["host"], "config": r["config"], "action": "manual (config is a symlink; not edited)"})
@@ -344,7 +344,7 @@ def plan(rows: list[dict[str, Any]], home: str | Path | None = None,
             elif r.get("jsonc"):
                 action += " (JSONC: inserted in place, comments kept; backup keeps the original)"
             steps.append({"host": r["host"], "config": r["config"], "action": action})
-    steps.append({"host": "registry", "config": str(base / ".firefly-bridge" / "registry.json"), "action": "write local registry (mode 0600, metadata only)"})
+    steps.append({"host": "registry", "config": str(base / ".firefly-nexus" / "registry.json"), "action": "write local registry (mode 0600, metadata only)"})
     return steps
 
 
@@ -385,7 +385,7 @@ def _assert_no_secrets(obj: Any) -> None:
 
 
 def host_entry(host: str, cmd: list[str], env: dict[str, str], *, v2: bool = False) -> dict[str, Any]:
-    """The firefly-bridge server entry in the shape each JSON host expects."""
+    """The firefly-nexus server entry in the shape each JSON host expects."""
     if host == "opencode":
         e: dict[str, Any] = {"type": "local", "command": list(cmd)}
         if not v2:
@@ -613,7 +613,7 @@ def apply(home: str | Path | None = None, *, yes: bool = False, mailbox_url: str
     if mailbox_url and ("?" in mailbox_url or "@" in mailbox_url.split("//", 1)[-1]):
         raise DiscoverError("--mailbox-url must not carry credentials or query strings")
     if mailbox_url:
-        entry["env"] = {"FIREFLY_BRIDGE_MAILBOX_URL": mailbox_url}
+        entry["env"] = {"FIREFLY_NEXUS_MAILBOX_URL": mailbox_url}
     skipped: list[dict[str, Any]] = []
     for r in rows:
         if only and r["host"] != only:
@@ -621,7 +621,7 @@ def apply(home: str | Path | None = None, *, yes: bool = False, mailbox_url: str
         if r.get("symlink"):  # never written; reported even if already wired or not valid
             skipped.append({"host": r["host"], "config": r["config"], "reason": "symlink"})
             continue
-        if r["status"] != "found" or r.get("has_firefly_bridge"):
+        if r["status"] != "found" or r.get("has_nexus"):
             continue
         if not r.get("apply_supported", True):  # e.g. Continue list-style servers: manual, not skipped
             continue
@@ -633,7 +633,7 @@ def apply(home: str | Path | None = None, *, yes: bool = False, mailbox_url: str
             continue
         raw = p.read_bytes().decode("utf-8")  # no newline translation: backup is byte for byte
         h = next(x for x in HOSTS if x["host"] == r["host"])
-        env = {**entry.get("env", {}), "FIREFLY_BRIDGE_AGENT": agent or r["host"]}
+        env = {**entry.get("env", {}), "FIREFLY_NEXUS_AGENT": agent or r["host"]}
         if h["fmt"] == "toml":
             try:
                 new_text = toml_with_entry(raw, cmd, env)
@@ -671,11 +671,11 @@ def apply(home: str | Path | None = None, *, yes: bool = False, mailbox_url: str
         _atomic_write(backup, raw, mode)
         _atomic_write(p, new_text, mode)
         changed.append({"host": r["host"], "config": str(p), "backup": str(backup)})
-    reg_dir = base / ".firefly-bridge"
+    reg_dir = base / ".firefly-nexus"
     reg = reg_dir / "registry.json"
     registry = {
         "generated_at": datetime.now(UTC).isoformat(timespec="seconds"),
-        "hosts": [{k: r.get(k) for k in ("host", "status", "config", "servers", "has_firefly_bridge") if k in r} for r in rows],
+        "hosts": [{k: r.get(k) for k in ("host", "status", "config", "servers", "has_nexus") if k in r} for r in rows],
         "changed": changed,
     }
     if skipped:
@@ -686,10 +686,16 @@ def apply(home: str | Path | None = None, *, yes: bool = False, mailbox_url: str
         registry["mailbox_url"] = mailbox_url
     registry["command"] = list(cmd)
     _assert_no_secrets(registry)
-    reg_dir.mkdir(parents=True, exist_ok=True)
-    os.chmod(reg_dir, 0o700)
+    from firefly_nexus.bridge import manifest
+    created = manifest.ensure_dir(reg_dir, 0o700)
+    if created:
+        os.chmod(reg_dir, 0o700)
+    manifest.guard_write(reg)
+    existed = reg.exists()
     _atomic_write(reg, json.dumps(registry, indent=2, ensure_ascii=False) + chr(10), 0o600)
     os.chmod(reg, 0o600)
+    if not existed:
+        manifest.record(reg)
     return {"changed": changed, "skipped": skipped, "registry": str(reg), "hosts": rows}
 
 

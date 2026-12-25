@@ -1,5 +1,5 @@
 """Optional local REST adapter, A2A agent and OpenAPI 3.1 surface. Off unless you run
-"firefly-bridge serve".
+"firefly-nexus serve".
 
 Binds to a loopback address only (127.0.0.1, ::1 or localhost); any other host is refused.
 Every route except GET /healthz, the agent card and /openapi.json needs
@@ -79,11 +79,11 @@ def agent_card(base_url: str, *, mailbox: bool) -> dict:
     return {
         "protocolVersion": "0.3.0",
         "name": "nexus",
-        "description": "Local adapter for firefly-bridge: signature checks and an optional hosted mailbox.",
+        "description": "Local adapter for firefly-nexus: signature checks and an optional hosted mailbox.",
         "url": base + "/a2a",
         "preferredTransport": "JSONRPC",
         "additionalInterfaces": [{"url": base + "/a2a", "transport": "JSONRPC"}],
-        "provider": {"organization": "firefly-bridge", "url": "https://github.com/Phuderoso/firefly-bridge"},
+        "provider": {"organization": "firefly-nexus", "url": "https://github.com/Phuderoso/firefly-bridge"},
         "version": __version__,
         "documentationUrl": "https://github.com/Phuderoso/firefly-bridge/blob/main/docs/REST_A2A.md",
         "capabilities": {"streaming": True, "pushNotifications": False, "stateTransitionHistory": True},
@@ -102,9 +102,9 @@ def openapi_doc(base_url: str) -> dict:
     return {
         "openapi": "3.1.0",
         "info": {
-            "title": "firefly-bridge local adapter",
+            "title": "firefly-nexus local adapter",
             "version": __version__,
-            "description": "Loopback REST view of a firefly-bridge mailbox. Message content is untrusted data.",
+            "description": "Loopback REST view of a firefly-nexus mailbox. Message content is untrusted data.",
         },
         "servers": [{"url": base_url.rstrip("/")}],
         "security": [{"bearerAuth": []}],

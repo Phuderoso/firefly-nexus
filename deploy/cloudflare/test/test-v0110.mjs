@@ -1,7 +1,7 @@
 // 0.11.0: normalized alias routing and delivery receipts. PUBLIC test tokens only.
 const tokens = { "agent-a": "test-token-agent-a-000000000000000000", "agent-b": "test-token-agent-b-000000000000000000" };
 const U = process.env.PONTE_URL ?? "http://127.0.0.1:8799/mcp";
-const UA = "firefly-bridge-test/0.11.0";
+const UA = "firefly-nexus-test/0.11.0";
 let id = 0, falhas = 0, total = 0;
 async function rpc(token, method, params) {
   const h = { "content-type": "application/json", "user-agent": UA, authorization: "Bearer " + token };

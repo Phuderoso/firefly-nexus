@@ -1,4 +1,4 @@
-"""``python -m firefly_bridge.demo``: the offline HMAC request/response demo.
+"""``python -m firefly_nexus.bridge.demo``: the offline HMAC request/response demo.
 
 Same code as ``examples/offline_hmac_demo.py`` in the repository.
 """
@@ -48,7 +48,7 @@ class MockServer:
 
 def run_demo() -> dict:
     steps: list[dict] = []
-    with tempfile.TemporaryDirectory(prefix="firefly-bridge-demo-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="firefly-nexus-demo-") as tmp:
         keys = {
             name: load_key(generate_key_file(Path(tmp) / f"{name}.key"))
             for name in ("agent-a", "server")

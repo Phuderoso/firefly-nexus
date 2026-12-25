@@ -84,7 +84,7 @@ def test_agent_c_exact_authority_probe_regression(make_broker, tmp_path):
     digest = hashlib.sha256(
         canonical_target(one.cfg.session_id, one.cfg.socket_path).encode()
     ).hexdigest()
-    lock = tmp_path / "runtime" / ("firefly-bridge-" + str(os.getuid())) / (digest + ".lock")
+    lock = tmp_path / "runtime" / ("firefly-nexus-" + str(os.getuid())) / (digest + ".lock")
     assert str(lock) == one._authority_lease.paths[1]
     one.session._on_request(request(one, lock, reject=False))
     approved = any(

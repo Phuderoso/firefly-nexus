@@ -395,7 +395,7 @@ def _wake_session(tmp: Path, *, wake_origin: bool, allow_all: bool = True) -> Ac
     s._origin = {
         "turnId": "turn-1",
         "nonce": "synthetic-nonce",
-        "initiator": "firefly-bridge",
+        "initiator": "firefly-nexus",
         "messageId": "message-1",
         "sender": "agent-a",
         "incarnation": s.incarnation,

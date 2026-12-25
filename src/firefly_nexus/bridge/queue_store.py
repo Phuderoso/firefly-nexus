@@ -1,4 +1,4 @@
-"""On-disk persistence for ``firefly_bridge.queue.Outbox`` (optional, fail-closed).
+"""On-disk persistence for ``firefly_nexus.bridge.queue.Outbox`` (optional, fail-closed).
 
 When a state path is configured, the outbox writes pending and completed turns to one
 JSON file so a daemon restart can reload the queue. Without a path, this module is unused
@@ -41,7 +41,7 @@ QUEUE_SECTION = "channel_queue"
 MAX_STATE_BYTES = 1_048_576  # 1 MiB; a bigger file is treated as corrupt
 _FILE_MODE = 0o600
 _LOCK_MODE = 0o600
-_LOG = logging.getLogger("firefly_bridge.queue")
+_LOG = logging.getLogger("firefly_nexus.bridge.queue")
 
 # Allowlisted keys only. Never persist or reload a secret field name.
 PENDING_FIELDS = (

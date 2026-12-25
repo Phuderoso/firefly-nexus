@@ -11,7 +11,7 @@ import pytest
 
 from firefly_nexus.bridge import cli, discover, hello
 
-EXE = "/abs/venv/bin/firefly-bridge"
+EXE = "/abs/venv/bin/firefly-nexus"
 
 
 def _home(tmp_path: Path) -> Path:
@@ -32,11 +32,11 @@ def test_only_writes_just_that_host(tmp_path):
     assert [c["host"] for c in res["changed"]] == ["grok-tui"]
     doc = tomllib.loads((home / ".grok" / "config.toml").read_text(encoding="utf-8"))
     entry = doc["mcp_servers"]["nexus"]
-    assert entry["command"] == EXE and entry["env"]["FIREFLY_BRIDGE_AGENT"] == "grok-tui"
+    assert entry["command"] == EXE and entry["env"]["FIREFLY_NEXUS_AGENT"] == "grok-tui"
     assert (home / ".cursor" / "mcp.json").read_bytes() == cursor_before
     assert (home / ".gemini" / "settings.json").read_bytes() == gemini_before
     assert not list((home / ".cursor").glob("*.bak-*"))
-    reg = json.loads((home / ".firefly-bridge" / "registry.json").read_text())
+    reg = json.loads((home / ".firefly-nexus" / "registry.json").read_text())
     assert reg["only"] == "grok-tui"
 
 
@@ -44,7 +44,7 @@ def test_only_with_agent_name(tmp_path):
     home = _home(tmp_path)
     discover.apply(home, yes=True, command=[EXE, "mcp"], only="grok-tui", agent="Nova")
     doc = tomllib.loads((home / ".grok" / "config.toml").read_text(encoding="utf-8"))
-    assert doc["mcp_servers"]["nexus"]["env"]["FIREFLY_BRIDGE_AGENT"] == "Nova"
+    assert doc["mcp_servers"]["nexus"]["env"]["FIREFLY_NEXUS_AGENT"] == "Nova"
 
 
 def test_as_needs_only_and_valid_name(tmp_path):
@@ -108,7 +108,7 @@ def test_cli_discover_only_preview(tmp_path, capsys):
     assert rc == 0
     out = capsys.readouterr().out
     assert "plan for --only grok-tui" in out and "cursor: add" not in out
-    assert not (home / ".firefly-bridge" / "registry.json").exists()
+    assert not (home / ".firefly-nexus" / "registry.json").exists()
     rc = cli.main(["discover", "--only", "bogus", "--home", str(home)])
     assert rc == 2
 

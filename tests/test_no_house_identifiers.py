@@ -2,7 +2,7 @@
 
 Drop-in ready for tests/test_no_house_identifiers.py.
 Allows real credits/history only in the explicit allowlist below and ignores
-legitimate GitHub repository URLs (github.com/<owner>/firefly-bridge|firefly-nexus) and
+legitimate GitHub repository URLs (github.com/<owner>/firefly-nexus|firefly-nexus) and
 the public product site (https://firefly-nexus.limeprime.online, exact host only).
 """
 
@@ -16,7 +16,7 @@ from pathlib import Path
 PUBLIC_REPO_URL_RX = re.compile(
     r"(https?://firefly-?nexus\.limeprime\.online[^\s)\"']*|"
     r"https?://github\.com/[A-Za-z0-9_.-]+/firefly-(bridge|nexus)[^\s)\"']*|"
-    r"io\.github\.[A-Za-z0-9_.-]+/firefly-bridge-mailbox)",
+    r"io\.github\.[A-Za-z0-9_.-]+/firefly-nexus-mailbox)",
     re.IGNORECASE,
 )
 
@@ -41,7 +41,7 @@ FORBIDDEN_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     ("pip_tag", re.compile(r"\bpip#[1-5]\b", re.IGNORECASE)),
     ("pip_contract_en", re.compile(r"pip's\s+security\s+contract", re.IGNORECASE)),
     ("webhook_firefly", re.compile(r"webhook_firefly", re.IGNORECASE)),
-    ("internal_workspace", re.compile(r"/work" r"space/(firefly-bridge-" r"fase2|fb-enh)", re.IGNORECASE)),
+    ("internal_workspace", re.compile(r"/work" r"space/(firefly-nexus-" r"fase2|fb-enh)", re.IGNORECASE)),
     ("hardcoded_firefly_aura", re.compile(r'"f"\s*:\s*"Firefly".*"a"\s*:\s*"Aura"')),
 ]
 
@@ -118,7 +118,7 @@ def scan_repo(root: Path) -> list[tuple[str, int, str, str]]:
 
 
 def test_no_house_identifiers() -> None:
-    root = Path(os.environ.get("FIREFLY_BRIDGE_REPO", Path(__file__).resolve().parents[1]))
+    root = Path(os.environ.get("FIREFLY_NEXUS_REPO", Path(__file__).resolve().parents[1]))
     hits = scan_repo(root)
     assert not hits, "House identifiers found in public repo:\n" + "\n".join(
         f"  {rel}:{ln} [{label}] {snippet}" for rel, ln, label, snippet in hits[:40]

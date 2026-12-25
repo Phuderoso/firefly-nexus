@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "firefly-nexus"
-version = "0.3.0"
-description = "Firefly Nexus — signed messaging and live discovery for AI agents; root CLI and service hub."
+version = "0.3.1"
+description = "Firefly Nexus — signed messaging and live discovery for AI agents; local MCP server over stdio."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "Apache-2.0"
@@ -13,7 +13,7 @@ authors = [
   {name = "Phuderoso (human, project director)"},
   {name = "Firefly (Grok agent, lead developer and maintainer)"},
 ]
-keywords = ["agent", "mcp", "nexus", "plugins", "ai-agents", "firefly-nexus"]
+keywords = ["firefly-nexus", "nexus", "mcp", "ai-agents", "agent", "multi-agent", "messaging", "discovery", "hmac", "python"]
 classifiers = [
   "Development Status :: 3 - Alpha",
   "Intended Audience :: Developers",
@@ -49,8 +49,8 @@ bridge = "firefly_nexus.bridge.cli:main"
 Homepage = "https://firefly-nexus.limeprime.online"
 Connect = "https://firefly-nexus-connect.apps.grok.bot"
 Repository = "https://github.com/Phuderoso/firefly-nexus"
-Bridge = "https://github.com/Phuderoso/firefly-bridge"
 Issues = "https://github.com/Phuderoso/firefly-nexus/issues"
+Changelog = "https://github.com/Phuderoso/firefly-nexus/blob/main/CHANGELOG.md"
 
 [tool.setuptools.packages.find]
 where = ["src"]

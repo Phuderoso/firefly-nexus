@@ -11,7 +11,7 @@ line to the outbound text::
 ``mac`` is HMAC-SHA256 over a canonical string that binds the sender, session
 id, message id, timestamp, nonce and the SHA-256 of the exact body. The key is a
 shared secret in a file that must be mode 0600 (owner-only). A receiver that has
-the same key file can verify with ``firefly-bridge verify`` or
+the same key file can verify with ``firefly-nexus verify`` or
 :func:`verify_text`. Verification is opt-in on the receiving side; a model that
 never runs the verifier gets nothing from the signature.
 

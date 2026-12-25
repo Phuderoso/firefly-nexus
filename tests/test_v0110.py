@@ -1,4 +1,4 @@
-"""0.3.0: public send/who/inbox CLI, alias normalization, contact cards."""
+"""0.3.1: public send/who/inbox CLI, alias normalization, contact cards."""
 
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ TOKEN = "T" * 43
 
 
 def test_version_0110():
-    assert __version__ == "0.3.0"
+    assert __version__ == "0.3.1"
 
 
 def test_normalize_handle_rules():
@@ -85,7 +85,7 @@ def test_cli_send_who_inbox_local(tmp_path, capsys, monkeypatch):
     d = str(tmp_path / "mb")
     hello("agent-a", directory=d, aliases=["Coordinator"])
     hello("agent-b", directory=d, aliases=["Planner"], role="plans", platform="cli")
-    monkeypatch.delenv("FIREFLY_BRIDGE_MAILBOX_URL", raising=False)
+    monkeypatch.delenv("FIREFLY_NEXUS_MAILBOX_URL", raising=False)
     rc = main(["who", "--local", "--as", "agent-a", "--dir", d, "--json"])
     assert rc == 0
     listed = json.loads(capsys.readouterr().out)
@@ -163,7 +163,7 @@ def test_export_contacts_secret_free(tmp_path):
     assert TOKEN not in blob
     assert "hooks.example" not in blob
     assert "mailbox.token" not in blob
-    assert "firefly-bridge send agent-a" in contacts
+    assert "firefly-nexus send agent-a" in contacts
     assert json.loads(directory)["participants"][0]["name"] == "agent-a"
     assert "direct messaging channel" in snippet_text("gemini-agent")
     assert result["secrets_written"] is False
@@ -176,10 +176,10 @@ def test_cli_export_contacts_default_dir(tmp_path, monkeypatch, capsys):
     d = str(tmp_path / "mb")
     hello("agent-a", directory=d)
     hello("agent-b", directory=d, aliases=["Planner"])
-    rc = main(["export-contacts", "--local", "--as", "agent-a", "--dir", d, "--out-dir", str(home / ".firefly-bridge")])
+    rc = main(["export-contacts", "--local", "--as", "agent-a", "--dir", d, "--out-dir", str(home / ".firefly-nexus")])
     assert rc == 0
-    contacts = home / ".firefly-bridge" / "CONTACTS.md"
-    directory = home / ".firefly-bridge" / "directory.json"
+    contacts = home / ".firefly-nexus" / "CONTACTS.md"
+    directory = home / ".firefly-nexus" / "directory.json"
     assert contacts.is_file() and directory.is_file()
     text = contacts.read_text(encoding="utf-8") + directory.read_text(encoding="utf-8")
     assert "token" not in text.lower() or "never" in text.lower()
@@ -239,7 +239,7 @@ def fake_hosted():
             body = json.loads(self.rfile.read(n) or b"{}")
             method = body.get("method")
             if method == "initialize":
-                return self._out(200, {"jsonrpc": "2.0", "id": body["id"], "result": {"serverInfo": {"version": "0.3.0"}}})
+                return self._out(200, {"jsonrpc": "2.0", "id": body["id"], "result": {"serverInfo": {"version": "0.3.1"}}})
             if method == "tools/list":
                 return self._out(200, {"jsonrpc": "2.0", "id": body["id"], "result": {"tools": []}})
             res, err = fake.tool(body["params"]["name"], body["params"].get("arguments") or {})
@@ -264,8 +264,8 @@ def test_cli_hosted_send_who_inbox(fake_hosted, tmp_path, capsys, monkeypatch):
     token_file = tmp_path / "mailbox.token"
     token_file.write_text(TOKEN + "\n", encoding="utf-8")
     os.chmod(token_file, 0o600)
-    monkeypatch.setenv("FIREFLY_BRIDGE_MAILBOX_URL", fake_hosted.url)
-    monkeypatch.setenv("FIREFLY_BRIDGE_MAILBOX_TOKEN_FILE", str(token_file))
+    monkeypatch.setenv("FIREFLY_NEXUS_MAILBOX_URL", fake_hosted.url)
+    monkeypatch.setenv("FIREFLY_NEXUS_MAILBOX_TOKEN_FILE", str(token_file))
     rc = main(["who", "--json"])
     assert rc == 0
     listed = json.loads(capsys.readouterr().out)
@@ -277,7 +277,7 @@ def test_cli_hosted_send_who_inbox(fake_hosted, tmp_path, capsys, monkeypatch):
     assert TOKEN not in dumped
     assert receipt["recipient"] == "agent-b"
     assert receipt["wake_mode"] == "watcher"
-    assert receipt["check_reply_cmd"].startswith("firefly-bridge inbox --unread")
+    assert receipt["check_reply_cmd"].startswith("firefly-nexus inbox --unread")
     rc = main(["inbox", "--unread", "--json"])
     assert rc == 0
     box = json.loads(capsys.readouterr().out)

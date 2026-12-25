@@ -1,7 +1,7 @@
 """Build hook: copy scripts/channel-* into the package so the wheel ships them.
 
 ``scripts/`` stays the source of truth. The copies in
-``firefly_bridge/_channel_scripts/`` are build artifacts and are git-ignored.
+``firefly_nexus.bridge/_channel_scripts/`` are build artifacts and are git-ignored.
 """
 
 import shutil

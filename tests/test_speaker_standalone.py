@@ -1,8 +1,8 @@
 """speaker.py must stay standalone (stdlib only): channel-gh can run with only
-firefly_bridge/speaker.py copied next to it and the package NOT installed.
+firefly_nexus.bridge/speaker.py copied next to it and the package NOT installed.
 
-Python runs with -S (no site-packages, so no installed/editable firefly_bridge) from a temp
-copy of the documented layout: <dir>/scripts/channel-gh + <dir>/firefly_bridge/speaker.py.
+Python runs with -S (no site-packages, so no installed/editable firefly_nexus.bridge) from a temp
+copy of the documented layout: <dir>/scripts/channel-gh + <dir>/firefly_nexus.bridge/speaker.py.
 """
 
 from __future__ import annotations
@@ -27,8 +27,8 @@ def _layout(tmp_path: Path) -> Path:
 
 def _env(tmp_path: Path) -> dict[str, str]:
     env = {k: v for k, v in os.environ.items() if not k.startswith("PYTHON")}
-    env.update(HOME=str(tmp_path / "home"), FIREFLY_BRIDGE_CONFIG=str(EXAMPLE))
-    env.pop("FIREFLY_BRIDGE_SPEAKER", None)
+    env.update(HOME=str(tmp_path / "home"), FIREFLY_NEXUS_CONFIG=str(EXAMPLE))
+    env.pop("FIREFLY_NEXUS_SPEAKER", None)
     return env
 
 

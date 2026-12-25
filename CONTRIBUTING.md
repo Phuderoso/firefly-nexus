@@ -10,8 +10,8 @@
    `permission_mode = "pending"`, `strip_grok_sandbox = false`.
 4. **Network features stay opt-in and off by default.** The broker itself has no
    network listener. Since 0.6.0 there are two explicit network features: the
-   hosted mailbox client (`firefly-bridge mailbox`, outbound HTTPS only when you run
-   it) and the local REST/A2A adapter (`firefly-bridge serve`, loopback only, bearer
+   hosted mailbox client (`firefly-nexus mailbox`, outbound HTTPS only when you run
+   it) and the local REST/A2A adapter (`firefly-nexus serve`, loopback only, bearer
    token required). New network surface needs its own opt-in, a loopback or
    authenticated default, tests with fakes, and a `THREAT_MODEL.md` entry.
 
