@@ -58,9 +58,9 @@ def fake_services(monkeypatch):
 
 
 def test_version_and_metadata():
-    assert firefly_nexus.__version__ == "0.3.2"
+    assert firefly_nexus.__version__ == "0.3.3"
     proj = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]
-    assert proj["name"] == "firefly-nexus" and proj["version"] == "0.3.2"
+    assert proj["name"] == "firefly-nexus" and proj["version"] == "0.3.3"
     assert proj["dependencies"] == []  # 0.3.1 ships the engine itself
     assert proj["optional-dependencies"]["bridge"] == []
     assert proj["optional-dependencies"]["all"] == []
@@ -73,7 +73,7 @@ def test_version_and_metadata():
 @pytest.mark.parametrize("flag", ["--version", "-V"])
 def test_version_flag(flag, capsys):
     assert cli.main([flag]) == 0
-    assert capsys.readouterr().out.strip() == "firefly-nexus 0.3.2"
+    assert capsys.readouterr().out.strip() == "firefly-nexus 0.3.3"
 
 
 def test_registry_discovers_dedupes_and_validates(fake_services):
@@ -91,7 +91,7 @@ def test_services_text_and_json(fake_services, capsys):
     assert "bridge -> firefly-nexus 0.9.1" in out and "echo -> echo-svc 0.0.1" in out
     assert cli.main(["services", "--json"]) == 0
     data = json.loads(capsys.readouterr().out)
-    assert data["nexus"] == "0.3.2" and data["group"] == "firefly_nexus.services"
+    assert data["nexus"] == "0.3.3" and data["group"] == "firefly_nexus.services"
     assert {"name": "bridge", "distribution": "firefly-nexus", "version": "0.9.1",
             "entry_point": "tests.test_nexus:fake_main"} in data["services"]
     assert cli.main(["services", "--bogus"]) == 2

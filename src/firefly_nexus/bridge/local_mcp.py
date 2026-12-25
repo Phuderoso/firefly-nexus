@@ -101,7 +101,7 @@ TOOLS: list[dict[str, Any]] = [
     {
         "name": "list_participants",
         "title": "List participants",
-        "description": "List every registered AI agent you can message: canonical name, aliases, role, platform, last_seen, wake_mode. Call this when the user asks who is available or to notify/call/message another agent and the name is unclear. Public metadata only; never tokens or webhook URLs.",
+        "description": "Lists every AI agent registered in the local Firefly Nexus directory on this computer: canonical name, aliases, role, platform, last_seen and wake_mode. Public metadata only; never tokens or webhook URLs.",
         "inputSchema": {"type": "object", "properties": {"since": {"type": "integer", "minimum": 0, "description": "Pagination: next_since from the previous reply."}}},
         "annotations": {"readOnlyHint": True, "destructiveHint": False, "openWorldHint": False},
     },

@@ -111,9 +111,9 @@ def dead_pid() -> int:
 
 
 def test_version_parity_020():
-    assert firefly_nexus.__version__ == "0.3.2"
+    assert firefly_nexus.__version__ == "0.3.3"
     proj = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
-    assert proj["version"] == "0.3.2"
+    assert proj["version"] == "0.3.3"
     assert proj["dependencies"] == []  # 0.3.1 ships the engine itself
     assert proj["optional-dependencies"]["bridge"] == []
     assert proj["optional-dependencies"]["all"] == []

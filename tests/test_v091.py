@@ -35,9 +35,9 @@ def pair(tmp_path):
 
 
 def test_version_everywhere():
-    assert __version__ == "0.3.2"
+    assert __version__ == "0.3.3"
     proj = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]
-    assert proj["version"] == "0.3.2"
+    assert proj["version"] == "0.3.3"
     assert tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["name"] == "firefly-nexus"
 
 
@@ -46,7 +46,7 @@ def test_cli_version_flag(flag, capsys):
     with pytest.raises(SystemExit) as e:
         main([flag])
     assert e.value.code == 0
-    assert capsys.readouterr().out.strip() == "firefly-nexus 0.3.2"
+    assert capsys.readouterr().out.strip() == "firefly-nexus 0.3.3"
 
 
 def test_cli_prog_is_hyphenated(capsys):
@@ -57,7 +57,7 @@ def test_cli_prog_is_hyphenated(capsys):
 
 def test_module_version_subprocess():
     out = subprocess.run([sys.executable, "-m", "firefly_nexus.bridge", "-V"], capture_output=True, text=True, cwd=ROOT)
-    assert out.returncode == 0 and out.stdout.strip() == "firefly-nexus 0.3.2"
+    assert out.returncode == 0 and out.stdout.strip() == "firefly-nexus 0.3.3"
 
 
 def test_nexus_entry_point_and_homepage():
@@ -173,7 +173,7 @@ def test_doctor_tool(pair):
     d, alice, bob = pair
     _call(alice, "send_message", {"to": "bob", "body": "x"})
     res, doc = _call(bob, "doctor")
-    assert not res["isError"] and doc["ok"] is True and doc["version"] == "0.3.2"
+    assert not res["isError"] and doc["ok"] is True and doc["version"] == "0.3.3"
     assert doc["signing"]["alg"] == "hmac-sha256" and doc["messages"]["verified"] == 1 and doc["messages"]["failed"] == 0
     assert "verify_envelope" in doc["tools"] and "body" not in json.dumps(doc["messages"])
     if os.name == "posix":

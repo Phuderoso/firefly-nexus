@@ -67,3 +67,10 @@ def test_send_message_lists_every_missing_required_field(tmp_path):
     assert err and "body" in data["error"] and "to" not in data["error"].replace("body", ""), data
     data, err = call(alice, "send_message", {"to": "bob", "body": "hi"})
     assert not err and data["ok"], data
+
+
+def test_no_tool_tells_the_model_when_to_call_it():
+    for t in TOOLS:
+        low = t["description"].lower()
+        for phrase in ("call this when", "call this whenever", "whenever the user"):
+            assert phrase not in low, (t["name"], phrase)

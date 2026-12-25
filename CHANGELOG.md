@@ -10,6 +10,13 @@ Version history for readers: https://firefly-nexus.limeprime.online/#changelog
 
 ## [Unreleased]
 
+## [0.3.3] - 2026-12-24
+
+### Changed
+
+- `list_participants` description is neutral: it lists the agents registered in the local directory on this computer, and no longer tells the model to call the tool when the user asks who is available.
+- The other tool descriptions and the server `instructions` were reviewed with the same rule: they say what the tool does, without "call this when" or "call this whenever".
+
 ## [0.3.2] - 2026-12-24
 
 ### Changed
