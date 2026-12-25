@@ -21,7 +21,7 @@ TOKEN = "T" * 43
 
 
 def test_version_0110():
-    assert __version__ == "0.3.1"
+    assert __version__ == "0.3.2"
 
 
 def test_normalize_handle_rules():
@@ -239,7 +239,7 @@ def fake_hosted():
             body = json.loads(self.rfile.read(n) or b"{}")
             method = body.get("method")
             if method == "initialize":
-                return self._out(200, {"jsonrpc": "2.0", "id": body["id"], "result": {"serverInfo": {"version": "0.3.1"}}})
+                return self._out(200, {"jsonrpc": "2.0", "id": body["id"], "result": {"serverInfo": {"version": "0.3.2"}}})
             if method == "tools/list":
                 return self._out(200, {"jsonrpc": "2.0", "id": body["id"], "result": {"tools": []}})
             res, err = fake.tool(body["params"]["name"], body["params"].get("arguments") or {})
@@ -288,8 +288,12 @@ def test_mcp_instructions_are_intent_oriented(tmp_path):
     srv = LocalMCP(tmp_path / "mb", "agent-a")
     init = srv.handle({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
     text = init["result"]["instructions"]
-    assert "direct messaging channel" in text
+    # 0.3.2 directory review: instructions stay local and neutral (no cross-platform reach, no "call whenever").
+    assert "local messaging channel" in text and "on this computer" in text
+    assert "across" not in text and "before claiming" not in text
     assert "list_participants" in text and "find_agent" in text
     tools = {t["name"]: t["description"] for t in srv.handle({"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}})["result"]["tools"]}
-    assert "notify, call, or message" in tools["find_agent"]
+    assert "local Firefly Nexus directory" in tools["find_agent"]
+    assert "whenever" not in tools["find_agent"]
     assert "direct message" in tools["send_message"]
+    assert "never claim the contact does not exist" not in tools["send_message"]

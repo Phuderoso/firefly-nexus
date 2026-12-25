@@ -85,8 +85,8 @@ def test_wheel_ships_channel_scripts_and_commands(tmp_path):
     wheel = next(dist.glob("firefly_nexus-*.whl"))
     names = zipfile.ZipFile(wheel).namelist()
     for name in channel_scripts.SCRIPTS:
-        assert f"src/firefly_nexus/bridge/_channel_scripts/{name}" in names, name
-    assert "src/firefly_nexus/bridge/demo.py" in names
+        assert f"firefly_nexus/bridge/_channel_scripts/{name}" in names, name
+    assert "firefly_nexus/bridge/demo.py" in names
 
     env_dir = tmp_path / "venv"
     venv.EnvBuilder(with_pip=True).create(env_dir)

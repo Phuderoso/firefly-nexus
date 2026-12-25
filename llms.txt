@@ -8,7 +8,7 @@
 - App: https://firefly-nexus-connect.apps.grok.bot (Windows 7+, macOS 2011+, Linux 2011+; connector script is stdlib-only Python 3.6+)
 - Scans local AI apps and wires them to firefly-nexus with timestamped backups (`--restore` undoes); detects the active user and creates ~/FIREFLY_NEXUS.md; `--autostart` / `--remove-autostart`; cloud MCP cards for Gemini, ChatGPT, Claude Web and Grok.
 - Downloads: https://firefly-nexus-connect.apps.grok.bot/firefly-nexus-connect.py | https://firefly-nexus-connect.apps.grok.bot/connect-mac-linux.sh | https://firefly-nexus-connect.apps.grok.bot/connect-windows.ps1 | https://firefly-nexus-connect.apps.grok.bot/connect-windows.bat
-- Current release: firefly-nexus 0.3.1 (https://pypi.org/project/firefly-nexus/): public `send` / `who` / `inbox` CLI, alias-aware contact directory, `--body-file`/stdin, closest-alias suggestions, check_reply_cmd receipts.
+- Current release: firefly-nexus 0.3.2 (https://pypi.org/project/firefly-nexus/): public `send` / `who` / `inbox` CLI, alias-aware contact directory, `--body-file`/stdin, closest-alias suggestions, check_reply_cmd receipts.
 
 
 Three commands, nothing else on the machine is touched:

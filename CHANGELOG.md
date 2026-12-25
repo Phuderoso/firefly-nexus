@@ -10,6 +10,16 @@ Version history for readers: https://firefly-nexus.limeprime.online/#changelog
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-24
+
+### Changed
+
+- Every local MCP tool has a `title`.
+- Tool annotations state `readOnlyHint`, `destructiveHint` and `openWorldHint` explicitly. `send_message` and `update_profile` set `destructiveHint: true`, because a delivered message cannot be recalled and a profile update replaces or clears the previous aliases, role or platform.
+- `find_agent` and `send_message` descriptions are neutral: they say what the tool does, without telling the model to call it whenever the user asks or before saying a contact does not exist.
+- Server `instructions` and `find_agent` say the local server reaches agents on this computer, and no longer promise reach across platforms, apps and environments.
+- `send_message` reports every missing required field (`to`, `body`) in one error.
+
 ## [0.3.1] - Unreleased
 
 ### Added

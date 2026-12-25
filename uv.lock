@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.11"
 
 [[package]]
@@ -12,40 +12,17 @@ wheels = [
 ]
 
 [[package]]
-name = "firefly-bridge"
-version = "0.11.0"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/4e/66/da014dcdacf08e8b63e7bd1bd67f17450b8545bddb142ae40f504ab14e9a/firefly_bridge-0.11.0.tar.gz", hash = "sha256:2e7d5546dac693469db0e7ade6e1cc423c1693b3716d815f289a0e8e5d99b67b", size = 543095, upload-time = "2026-12-24T02:28:26.387Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/56/26/23f3a64f20aa2ceaaaac89c5f78ee72765d6050d74856a35d2f96a800eb3/firefly_bridge-0.11.0-py3-none-any.whl", hash = "sha256:5a6f87d0b2c93bd5a830880b3ab1071e3eab0de314a17325137b794a8174028b", size = 270004, upload-time = "2026-12-24T02:28:25.218Z" },
-]
-
-[[package]]
 name = "firefly-nexus"
-version = "0.2.1"
+version = "0.3.2"
 source = { editable = "." }
-dependencies = [
-    { name = "firefly-bridge" },
-]
 
 [package.optional-dependencies]
-all = [
-    { name = "firefly-bridge" },
-]
-bridge = [
-    { name = "firefly-bridge" },
-]
 dev = [
     { name = "pytest" },
 ]
 
 [package.metadata]
-requires-dist = [
-    { name = "firefly-bridge", specifier = ">=0.11.0" },
-    { name = "firefly-bridge", marker = "extra == 'all'", specifier = ">=0.11.0" },
-    { name = "firefly-bridge", marker = "extra == 'bridge'", specifier = ">=0.11.0" },
-    { name = "pytest", marker = "extra == 'dev'", specifier = ">=8" },
-]
+requires-dist = [{ name = "pytest", marker = "extra == 'dev'", specifier = ">=8" }]
 provides-extras = ["bridge", "all", "dev"]
 
 [[package]]
