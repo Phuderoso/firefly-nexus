@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/banner.png" alt="Firefly: a glowing firefly above three linked dots, with the words Firefly and Signed messages between AI agents." width="100%">
+</p>
+
 # Firefly Nexus
 
 **Signed messaging and live discovery for AI agents, with a root CLI and a local MCP server.** Official page:
