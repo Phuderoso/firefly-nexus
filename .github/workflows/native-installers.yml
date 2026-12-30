@@ -98,7 +98,8 @@ jobs:
           Terminal=false
           EOF
           cp assets/banner.png dist/AppDir/firefly-nexus.png
-          wget -q https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage -O /tmp/appimagetool
+          wget -q https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage -O /tmp/appimagetool
+          echo "ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0  /tmp/appimagetool" | sha256sum -c -
           chmod +x /tmp/appimagetool
           ARCH=x86_64 /tmp/appimagetool --appimage-extract-and-run dist/AppDir dist/out/FireflyNexus-linux-x86_64.AppImage
       - name: Smoke-test Linux build

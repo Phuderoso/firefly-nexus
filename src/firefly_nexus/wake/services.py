@@ -9,7 +9,7 @@ from typing import Any
 from xml.sax.saxutils import escape as xml_escape
 
 from firefly_nexus.autostart import systemd_quote, windows_quote
-from firefly_nexus.wake.launch import wake_serve_argv
+from firefly_nexus.wake.launch import service_path, wake_serve_argv
 from firefly_nexus.wake.paths import wake_dir
 
 
@@ -59,6 +59,11 @@ def write_service(plan: dict[str, Any], os_name: str) -> None:
   <true/>
   <key>LimitLoadToSessionType</key>
   <string>Aqua</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>{xml_escape(service_path())}</string>
+  </dict>
 </dict>
 </plist>
 """
@@ -69,7 +74,7 @@ def write_service(plan: dict[str, Any], os_name: str) -> None:
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <Triggers><LogonTrigger><Enabled>true</Enabled></LogonTrigger></Triggers>
   <Principals><Principal id="Author"><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
-  <Settings><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy><ExecutionTimeLimit>PT0S</ExecutionTimeLimit></Settings>
+  <Settings><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries><ExecutionTimeLimit>PT0S</ExecutionTimeLimit></Settings>
   <Actions Context="Author"><Exec><Command>{xml_escape(command)}</Command><Arguments>{xml_escape(arguments)}</Arguments></Exec></Actions>
 </Task>
 """
@@ -78,10 +83,14 @@ def write_service(plan: dict[str, Any], os_name: str) -> None:
         text = (
             "[Unit]\nDescription=Firefly Nexus wake listener\n\n"
             "[Service]\nType=simple\n"
+            f"Environment=PATH={service_path()}\n"
             f"ExecStart={exec_start}\nRestart=on-failure\n\n"
             "[Install]\nWantedBy=default.target\n"
         )
-    path.write_text(text, encoding="utf-8")
+    if os_name == "windows":
+        path.write_text(text, encoding="utf-16")
+    else:
+        path.write_text(text, encoding="utf-8")
 
 
 def _run(argv: list[str]) -> int:
@@ -97,6 +106,7 @@ def load_service(plan: dict[str, Any], os_name: str, *, isolated: bool) -> dict[
         return {"loaded": False, "reason": "isolated_home"}
     path = str(plan["path"])
     label = str(plan["label"])
+    unload_service(plan, os_name, isolated=False)
     if os_name == "macos":
         uid = os.getuid() if hasattr(os, "getuid") else ""
         loaded = _run(["launchctl", "bootstrap", f"gui/{uid}", path])
@@ -122,13 +132,12 @@ def unload_service(plan: dict[str, Any], os_name: str, *, isolated: bool) -> dic
     kind = str(plan.get("kind") or "")
     if os_name == "macos" or kind == "launchd":
         uid = os.getuid() if hasattr(os, "getuid") else ""
-        _run(["launchctl", "bootout", f"gui/{uid}", path])
-        _run(["launchctl", "unload", path])
-        return {"unloaded": True, "kind": "launchd"}
+        boot = _run(["launchctl", "bootout", f"gui/{uid}", path])
+        unloaded = _run(["launchctl", "unload", path])
+        return {"unloaded": boot == 0 or unloaded == 0, "kind": "launchd"}
     if os_name == "windows" or kind == "windows-task":
         _run(["schtasks", "/End", "/TN", label])
-        _run(["schtasks", "/Delete", "/TN", label, "/F"])
-        return {"unloaded": True, "kind": "windows-task"}
-    if label:
-        _run(["systemctl", "--user", "disable", "--now", label])
-    return {"unloaded": True, "kind": "systemd"}
+        deleted = _run(["schtasks", "/Delete", "/TN", label, "/F"])
+        return {"unloaded": deleted == 0, "kind": "windows-task"}
+    disabled = _run(["systemctl", "--user", "disable", "--now", label]) if label else 1
+    return {"unloaded": disabled == 0, "kind": "systemd"}

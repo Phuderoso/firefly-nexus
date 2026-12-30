@@ -28,7 +28,7 @@ def _post(url: str, body: bytes, signature: str) -> tuple[int, dict[str, Any]]:
     )
     opener = urllib.request.build_opener(NoRedirect)
     try:
-        with opener.open(request, timeout=5) as response:
+        with opener.open(request, timeout=8) as response:
             code = int(getattr(response, "status", None) or response.getcode() or 0)
             raw = response.read()
     except urllib.error.HTTPError as exc:
@@ -105,15 +105,12 @@ def dispatch_wake(
         if code == 401:
             return {"wake": "wake_failed", "wake_mode": adapter, "reason": "unauthorized"}
         status = str(payload.get("status") or "")
-        if code == 200 and status in {"woken", "queued_cooldown", "queued_passive", "dry_run", "skipped_replay", "skipped_self_sender"}:
-            wake = "ok" if status == "woken" else status
-            # Send receipts never claim round-trip success; that is a setup/doctor gate.
-            if status == "woken":
-                wake = "woken"
-            return {"wake": wake, "wake_mode": adapter, "adapter_status": status}
+        if code == 202 and status in {"accepted", "queued_cooldown"}:
+            return {"wake": "accepted", "wake_mode": adapter, "adapter_status": status}
+        if code == 200 and status in {"queued_passive", "dry_run", "skipped_replay", "skipped_self_sender"}:
+            return {"wake": status, "wake_mode": adapter, "adapter_status": status}
         last_reason = status or f"http_{code}"
-        if code in {400, 401, 403, 404}:
-            break
+        break
     log_event("dispatch_failed", home=home, recipient=recipient, reason=last_reason, msg_id=msg_id)
     return {
         "wake": "wake_failed",

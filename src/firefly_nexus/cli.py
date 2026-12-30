@@ -198,7 +198,7 @@ def _bridge_check(services: dict[str, registry.Service]) -> dict[str, Any]:
                             "minimum": registry.MIN_BRIDGE_VERSION, "entry_point": svc is not None,
                             "builtin": builtin, "compat_package": compat_version}
     if builtin:
-        info.update(status="ok", detail=f"engine built into firefly-nexus {version} (firefly_nexus.bridge)")
+        info.update(status="ok", detail=f"Nexus engine built into firefly-nexus {version}")
     elif version is None:
         info.update(status="error", detail="the bridge service is not installed",
                     hint=f"install with: {INSTALL_HINT}")
@@ -429,7 +429,8 @@ def _format_doctor(rep: dict[str, Any]) -> str:
     for s in p["services"]:
         extra = f" ({s['error']})" if s.get("error") else ""
         warn = f" [warn: {s['version_warning']}]" if s.get("version_warning") else ""
-        lines.append(f"       - {s['name']}: {s['distribution'] or '?'} {s['version'] or '?'} "
+        shown = "nexus" if s["name"] == "bridge" else s["name"]
+        lines.append(f"       - {shown}: {s['distribution'] or '?'} {s['version'] or '?'} "
                      f"load={s['load']}{extra}{warn}")
     for e in p["errors"]:
         lines.append(f"       - discovery error: {e}")
@@ -456,7 +457,7 @@ def _format_doctor(rep: dict[str, Any]) -> str:
 def _doctor_cmd(args: list[str]) -> int:
     if args and args[0] in ("-h", "--help"):
         print(f"usage: {PROG} doctor [--json] [--check-url URL] [--timeout S] [--state-dir DIR] [--port N]\n"
-              "read-only. Bridge flags (--local-mcp, --config PATH) run the bridge doctor instead.")
+              "read-only. Nexus flags (--local-mcp, --config PATH) run the Nexus doctor instead.")
         return 0
     try:
         seen, opts, pos = _parse(args, flags=("--json",), values=("--check-url", "--timeout"),

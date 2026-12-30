@@ -25,6 +25,7 @@ def test_round_trip_ok_when_same_participant_returns_nonce(tmp_path, monkeypatch
     fake = tmp_path / "desk.json"
     fake.write_text(json.dumps({"composer": "", "focused": True, "locked": False, "permission": True, "typed": []}))
     monkeypatch.setenv("FIREFLY_NEXUS_WAKE_FAKE_DESKTOP", str(fake))
+    monkeypatch.setenv("FIREFLY_NEXUS_WAKE_TEST", "1")
     secret = generate_secret()
     write_secret(secret_path("bob", home), secret)
     save_config(

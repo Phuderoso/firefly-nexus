@@ -168,7 +168,7 @@ def choose_adapter(client: dict[str, Any], *, opt_in_desktop: set[str], os_name:
         unverified = binary in {"gemini", "cursor-agent", "opencode"}
         return {
             "adapter": "cli",
-            "cli_mode": "headless" if os_name == "windows" else ("tmux" if binary == "opencode" and mode == "tmux" else mode),
+            "cli_mode": "headless",
             "cli_binary": binary,
             "verified": False if unverified else mode == "tmux",
             "note": "Headless flags are unverified for this client." if unverified else "",

@@ -21,7 +21,9 @@ from firefly_nexus.wake.constants import (
     HEADLESS_ARGV,
     SHELL_COMMANDS,
 )
+from firefly_nexus.wake.crypto import load_secret, sign
 from firefly_nexus.wake.desktop import select_backend
+from firefly_nexus.wake.paths import secret_path
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -98,9 +100,14 @@ class WebhookAdapter(WakeAdapter):
             sort_keys=True,
         ).encode("utf-8")
         headers = {"Content-Type": "application/json"}
-        signature = self.participant.get("_outbound_signature")
-        if signature:
-            headers["X-Nexus-Signature"] = str(signature)
+        secret = load_secret(secret_path(str(self.participant.get("name") or ""), self.home))
+        if secret:
+            headers["X-Nexus-Signature"] = sign(secret, body)
+        token_file = self.participant.get("auth_token_file")
+        if token_file:
+            token = load_secret(Path(str(token_file)))
+            if token:
+                headers["Authorization"] = "Bearer " + token.decode("utf-8")
         request = urllib.request.Request(url, data=body, headers=headers, method="POST")
         try:
             with _opener().open(request, timeout=8) as response:
@@ -144,7 +151,7 @@ class CliAdapter(WakeAdapter):
 
     def wake(self, event: dict[str, Any]) -> dict[str, Any]:
         mode = str(self.participant.get("cli_mode") or "headless")
-        if os.name == "nt":
+        if os.name == "nt" or not str(self.participant.get("tmux_session") or ""):
             mode = "headless"
         if mode == "tmux":
             return self._wake_tmux()
@@ -154,7 +161,7 @@ class CliAdapter(WakeAdapter):
         session = str(self.participant.get("tmux_session") or "")
         expected = str(self.participant.get("cli_binary") or "")
         proc = subprocess.run(
-            ["tmux", "list-panes", "-t", session, "-F", "#{pane_current_command}"],
+            ["tmux", "list-panes", "-t", session, "-F", "#{pane_id} #{pane_current_command}"],
             capture_output=True,
             text=True,
             timeout=8,
@@ -162,14 +169,26 @@ class CliAdapter(WakeAdapter):
         )
         if proc.returncode != 0:
             return {"status": "wake_failed", "reason": "tmux_session_missing"}
-        commands = [line.strip() for line in (proc.stdout or "").splitlines() if line.strip()]
-        if not commands:
+        rows = [line.strip() for line in (proc.stdout or "").splitlines() if line.strip()]
+        if not rows:
             return {"status": "wake_failed", "reason": "tmux_session_missing"}
-        current = commands[0].lower()
-        if current in SHELL_COMMANDS or (expected and expected.lower() not in current and current not in {expected.lower(), "node"}):
+        pane_id, _, current = rows[0].partition(" ")
+        current = current.strip().lower()
+        expected_name = expected.lower()
+        if current in SHELL_COMMANDS or (expected_name and current != expected_name and not current.endswith("/" + expected_name)):
             return {"status": "tmux_not_cli", "reason": "foreground process is not the expected CLI"}
+        pane = subprocess.run(
+            ["tmux", "capture-pane", "-t", pane_id, "-p"],
+            capture_output=True,
+            text=True,
+            timeout=8,
+            check=False,
+        )
+        visible = (pane.stdout or "").lower()
+        if any(marker in visible for marker in ("allow", "approve", "permission", "do you want")):
+            return {"status": "permission_prompt", "reason": "a permission prompt is open; not sending Enter"}
         typed = subprocess.run(
-            ["tmux", "send-keys", "-t", session, "-l", FIXED_NUDGE],
+            ["tmux", "send-keys", "-t", pane_id, "-l", FIXED_NUDGE],
             capture_output=True,
             text=True,
             timeout=8,
@@ -178,7 +197,7 @@ class CliAdapter(WakeAdapter):
         if typed.returncode != 0:
             return {"status": "wake_failed", "reason": "tmux_send_failed"}
         enter = subprocess.run(
-            ["tmux", "send-keys", "-t", session, "Enter"],
+            ["tmux", "send-keys", "-t", pane_id, "Enter"],
             capture_output=True,
             text=True,
             timeout=8,
@@ -199,26 +218,22 @@ class CliAdapter(WakeAdapter):
             return {"status": "wake_failed", "reason": "headless_unverified"}
         if any(flag in FORBIDDEN_CLI_FLAGS for flag in argv):
             return {"status": "wake_failed", "reason": "forbidden_flag"}
-        resolved = shutil.which(argv[0])
+        resolved = shutil.which(argv[0]) or (argv[0] if Path(argv[0]).is_file() else None)
         if not resolved:
             return {"status": "wake_failed", "reason": "cli_missing"}
         argv[0] = resolved
         try:
-            proc = subprocess.run(
+            subprocess.Popen(
                 argv,
-                capture_output=True,
-                text=True,
-                timeout=float(self.participant.get("headless_timeout") or 30),
-                check=False,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                stdin=subprocess.DEVNULL,
                 shell=False,
+                start_new_session=True,
             )
-        except subprocess.TimeoutExpired:
-            return {"status": "wake_failed", "reason": "headless_timeout"}
         except OSError as exc:
             return {"status": "wake_failed", "reason": type(exc).__name__}
-        if proc.returncode != 0:
-            return {"status": "wake_failed", "reason": f"headless_exit_{proc.returncode}"}
-        return {"status": "woken", "mode": "headless"}
+        return {"status": "woken", "mode": "headless", "detached": True}
 
 
 class DesktopAdapter(WakeAdapter):

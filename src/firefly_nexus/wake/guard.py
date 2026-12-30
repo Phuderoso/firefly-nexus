@@ -91,10 +91,11 @@ class WakeGuard:
             elapsed = clock - float(self._state.get("last_wake_epoch") or 0)
             if elapsed < self.cooldown_sec:
                 self._state["pending"] = True
-                if msg_id:
-                    seen = list(self._state.get("seen", []))
-                    seen.append(msg_id)
-                    self._state["seen"] = seen
+                self._state["pending_event"] = {
+                    "from": sender,
+                    "to": recipient,
+                    "msg_id": msg_id,
+                }
                 self._save()
                 remaining = round(self.cooldown_sec - elapsed, 3)
                 return {"action": "queue", "status": "queued_cooldown", "remaining_sec": remaining}
@@ -118,6 +119,7 @@ class WakeGuard:
                 self._state.setdefault("seen", []).append(msg_id)
             self._state["last_wake_epoch"] = clock
             self._state["pending"] = False
+            self._state.pop("pending_event", None)
             self._state.setdefault("hour_hits", []).append(clock)
             self._state.setdefault("pair_hits", []).append(
                 {
@@ -128,17 +130,25 @@ class WakeGuard:
             )
             self._save()
 
-    def take_pending(self, now: float | None = None) -> bool:
+    def take_pending(self, now: float | None = None) -> dict[str, Any] | None:
         clock = time.time() if now is None else now
         with self._lock:
             if not self._state.get("pending"):
-                return False
+                return None
             elapsed = clock - float(self._state.get("last_wake_epoch") or 0)
             if elapsed < self.cooldown_sec:
-                return False
+                return None
+            event = dict(self._state.get("pending_event") or {})
             self._state["pending"] = False
+            self._state.pop("pending_event", None)
             self._save()
-            return True
+            return event
+
+    def mark_pending(self, *, sender: str, recipient: str, msg_id: str) -> None:
+        with self._lock:
+            self._state["pending"] = True
+            self._state["pending_event"] = {"from": sender, "to": recipient, "msg_id": msg_id}
+            self._save()
 
     def pending(self) -> bool:
         with self._lock:

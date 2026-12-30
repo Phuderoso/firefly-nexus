@@ -26,11 +26,15 @@ def test_process_names_cover_known_apps():
     assert "Zed" in process_names_for("Zed")
 
 
-def test_frozen_service_argv_uses_binary_not_module(monkeypatch):
+def test_frozen_service_argv_uses_binary_not_module(tmp_path, monkeypatch):
     monkeypatch.setattr("firefly_nexus.wake.launch.sys.frozen", True, raising=False)
-    monkeypatch.setattr("firefly_nexus.wake.launch.sys.executable", "/opt/Firefly Nexus")
-    argv = wake_serve_argv("bob", "/tmp/home")
-    assert argv[0] == "/opt/Firefly Nexus"
+    monkeypatch.setenv("FIREFLY_NEXUS_WAKE_TEST", "1")
+    binary = tmp_path / "Firefly Nexus"
+    binary.write_bytes(b"fake")
+    monkeypatch.setattr("firefly_nexus.wake.launch.sys.executable", str(binary))
+    argv = wake_serve_argv("bob", str(tmp_path / "home"))
+    assert argv[0].endswith("firefly-nexus")
+    assert "/.firefly-nexus/bin/" in argv[0] or argv[0].endswith("firefly-nexus")
     assert "-m" not in argv
     assert argv[1:3] == ["wake", "serve"]
 

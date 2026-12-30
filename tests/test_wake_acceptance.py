@@ -54,9 +54,10 @@ def wake_env(tmp_path, monkeypatch):
     fake = tmp_path / "fake-desktop.json"
     fake.write_text(json.dumps({"composer": "", "focused": True, "locked": False, "permission": True, "typed": []}))
     monkeypatch.setenv("FIREFLY_NEXUS_WAKE_FAKE_DESKTOP", str(fake))
+    monkeypatch.setenv("FIREFLY_NEXUS_WAKE_TEST", "1")
     cfg = {
         "cooldown_sec": 0.4,
-        "pair_limit_per_hour": 3,
+        "pair_limit_per_hour": 30,
         "hourly_limit": 20,
         "participants": {
             "bob": {
@@ -117,12 +118,24 @@ def test_w1_missing_wrong_or_stale_signature_is_401(wake_env):
     assert typed == []
 
 
+def _wait_typed(fake, count: int, timeout: float = 2.0) -> list:
+    deadline = time.time() + timeout
+    typed: list = []
+    while time.time() < deadline:
+        typed = json.loads(fake.read_text()).get("typed") or []
+        if len(typed) >= count:
+            return typed
+        time.sleep(0.05)
+    return typed
+
+
 def test_w2_replay_wakes_once(wake_env):
     body = _event(msg_id="m-replay")
     sig = sign(wake_env["secret"], body)
     code1, payload1 = _post(wake_env["url"], body, sig)
+    assert code1 == 202 and payload1["status"] == "accepted"
+    assert _wait_typed(wake_env["fake"], 1) == [FIXED_NUDGE]
     code2, payload2 = _post(wake_env["url"], body, sig)
-    assert code1 == 200 and payload1["status"] == "woken"
     assert code2 == 200 and payload2["status"] == "skipped_replay"
     typed = json.loads(wake_env["fake"].read_text())["typed"]
     assert typed == [FIXED_NUDGE]
@@ -142,8 +155,8 @@ def test_w3_sender_control_chars_do_not_change_nudge(wake_env):
     ).encode("utf-8")
     sig = sign(wake_env["secret"], body)
     code, payload = _post(wake_env["url"], body, sig)
-    assert code == 200 and payload["status"] == "woken"
-    typed = json.loads(wake_env["fake"].read_text())["typed"]
+    assert code == 202 and payload["status"] == "accepted"
+    typed = _wait_typed(wake_env["fake"], 1)
     assert typed == [FIXED_NUDGE]
     assert "alice" not in typed[0]
     assert "m-ctrl" not in typed[0]
@@ -156,8 +169,8 @@ def test_w4_burst_one_immediate_one_pending(wake_env):
         sig = sign(wake_env["secret"], body)
         _code, payload = _post(wake_env["url"], body, sig)
         statuses.append(payload["status"])
-    assert statuses[0] == "woken"
-    assert statuses.count("woken") == 1
+    assert statuses[0] == "accepted"
+    assert statuses.count("accepted") == 1
     assert all(status == "queued_cooldown" for status in statuses[1:])
     time.sleep(0.55)
     typed = json.loads(wake_env["fake"].read_text())["typed"]
@@ -168,6 +181,7 @@ def test_w5_pair_limit_stops_two_agent_loop(wake_env):
     wake_env["server"].shutdown()
     cfg = wake_env["cfg"]
     cfg["cooldown_sec"] = 0
+    cfg["pair_limit_per_hour"] = 3
     save_config(cfg, wake_env["home"])
     server = WakeServer("bob", home=wake_env["home"], port=wake_env["server"].port)
     server.start_background()
@@ -179,6 +193,7 @@ def test_w5_pair_limit_stops_two_agent_loop(wake_env):
             sig = sign(wake_env["secret"], body)
             _code, payload = _post(f"http://127.0.0.1:{server.port}/wake", body, sig)
             last = payload
+            time.sleep(0.05)
         assert last["status"] == "skipped_pair_limit"
     finally:
         server.shutdown()
@@ -218,10 +233,11 @@ def test_w6_tmux_shell_types_nothing(tmp_path, monkeypatch):
         time.sleep(0.05)
         body = _event(msg_id="m-tmux")
         code, payload = _post(f"http://127.0.0.1:{server.port}/wake", body, sign(secret.encode(), body))
+        time.sleep(0.3)
         captured = subprocess.run(["tmux", "capture-pane", "-t", session, "-p"], capture_output=True, text=True)
         server.shutdown()
-        assert code == 200
-        assert payload["status"] == "tmux_not_cli"
+        assert code == 202
+        assert payload["status"] == "accepted"
         assert FIXED_NUDGE not in captured.stdout
     finally:
         subprocess.run(["tmux", "kill-session", "-t", session], check=False)
@@ -240,8 +256,9 @@ def test_w7_desktop_typed_errors(wake_env):
         wake_env["fake"].write_text(json.dumps(state))
         body = _event(msg_id=f"m-w7-{index}")
         code, payload = _post(wake_env["url"], body, sign(wake_env["secret"], body))
-        assert code == 200
-        assert payload["status"] == expected
+        assert code == 202
+        assert payload["status"] == "accepted"
+        time.sleep(0.2)
         typed = json.loads(wake_env["fake"].read_text()).get("typed") or []
         assert typed == []
         time.sleep(0.45)

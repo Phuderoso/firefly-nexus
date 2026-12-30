@@ -16,7 +16,7 @@ from typing import Any
 from urllib.parse import urlparse
 
 from firefly_nexus.wake.detect import detect
-from firefly_nexus.wake.setup import setup_wake
+from firefly_nexus.wake.firstrun import first_run_setup
 
 LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 
@@ -39,6 +39,8 @@ class SetupApp:
         self.directory = directory
         self.token = secrets.token_urlsafe(24)
         self.port = 0
+        self._setup_lock = threading.Lock()
+        self.stop = threading.Event()
 
     def detect_payload(self) -> dict[str, Any]:
         report = detect(home=self.home)
@@ -46,21 +48,23 @@ class SetupApp:
         return report
 
     def run_setup(self, body: dict[str, Any]) -> dict[str, Any]:
-        opted = [str(item) for item in (body.get("opt_in_desktop") or []) if str(item).strip()]
-        payload = setup_wake(
-            home=self.home,
-            directory=self.directory,
-            opt_in_desktop=opted,
-            enable_services=True,
-            start=True,
-            timeout=float(body.get("timeout") or 20),
-            dry_run=False,
-        )
-        servers = payload.pop("_servers", [])
-        for server in servers:
-            server.shutdown()
-        payload["plain"] = [_plain_result(item) for item in payload.get("participants") or []]
-        return payload
+        if not self._setup_lock.acquire(blocking=False):
+            return {"ok": False, "error": "setup_already_running", "plain": ["Setup is already running."]}
+        try:
+            clients = body.get("clients") if isinstance(body.get("clients"), list) else []
+            payload = first_run_setup(
+                home=self.home,
+                directory=self.directory,
+                clients=clients,
+                timeout=float(body.get("timeout") or 90),
+                enable_services=True,
+            )
+            payload["plain"] = [_plain_result(item) for item in payload.get("participants") or []]
+            for item in payload.get("manual") or []:
+                payload["plain"].append(str(item.get("steps") or ""))
+            return payload
+        finally:
+            self._setup_lock.release()
 
 
 def _allowed_host(header: str, port: int) -> bool:
@@ -98,9 +102,9 @@ _PAGE = """<!DOCTYPE html>
 </head>
 <body>
   <h1>Firefly Nexus setup</h1>
-  <p>This page finds AI apps on this computer, asks before waking a desktop app, then checks that each participant can reply through Nexus.</p>
+  <p>This page finds AI apps, connects Nexus, asks before waking a desktop app, then checks that each participant can reply.</p>
   <div id="clients">Looking for clients…</div>
-  <p><button id="run" disabled>Set up and check</button></p>
+  <p><button id="run" disabled>Connect, set up, and check</button> <button id="quit">Quit</button></p>
   <div id="result"></div>
   <script>
     const token = %TOKEN%;
@@ -113,24 +117,63 @@ _PAGE = """<!DOCTYPE html>
         document.getElementById("run").disabled = false;
         return;
       }
-      box.innerHTML = "<ul>" + data.clients.map(c => {
-        const desk = c.kind === "desktop" ? `<label><input type="checkbox" data-id="${c.client_id}"> Allow wake for this desktop app</label>` : "";
-        const warn = c.warning ? `<div class="warn">${c.warning}</div>` : "";
-        return `<li><strong>${c.client_id}</strong> — ${c.adapter || "passive"} ${desk}${warn}</li>`;
-      }).join("") + "</ul>";
+      box.replaceChildren();
+      const list = document.createElement("ul");
+      for (const c of data.clients) {
+        const li = document.createElement("li");
+        const pick = document.createElement("input");
+        pick.type = "checkbox";
+        pick.dataset.client = c.client_id;
+        pick.checked = true;
+        const name = document.createElement("input");
+        name.dataset.participant = c.client_id;
+        name.value = c.client_id;
+        li.append(pick, document.createTextNode(" " + c.client_id + " as "), name);
+        if (c.kind === "desktop") {
+          const desk = document.createElement("input");
+          desk.type = "checkbox";
+          desk.dataset.desktop = c.client_id;
+          li.append(document.createTextNode(" "), desk, document.createTextNode(" Allow wake"));
+        }
+        if (c.warning) {
+          const warn = document.createElement("div");
+          warn.className = "warn";
+          warn.textContent = c.warning;
+          li.append(warn);
+        }
+        list.append(li);
+      }
+      box.append(list);
       document.getElementById("run").disabled = false;
     }
     document.getElementById("run").onclick = async () => {
-      const opted = [...document.querySelectorAll("input[data-id]:checked")].map(el => el.dataset.id);
-      document.getElementById("result").textContent = "Running setup and the round-trip check…";
+      const clients = [...document.querySelectorAll("input[data-client]:checked")].map(el => ({
+        client_id: el.dataset.client,
+        participant: document.querySelector(`input[data-participant="${el.dataset.client}"]`).value,
+        opt_in_desktop: !!document.querySelector(`input[data-desktop="${el.dataset.client}"]:checked`)
+      }));
+      document.getElementById("result").textContent = "Connecting clients and checking the round trip…";
       const res = await fetch("/api/setup", {
         method: "POST",
         headers: {"Content-Type": "application/json", "X-Nexus-Setup-Token": token},
-        body: JSON.stringify({opt_in_desktop: opted})
+        body: JSON.stringify({clients})
       });
       const data = await res.json();
       const lines = data.plain || ["Setup finished."];
-      document.getElementById("result").innerHTML = "<h2>Result</h2><ul>" + lines.map(x => "<li>" + x + "</li>").join("") + "</ul>";
+      const result = document.getElementById("result");
+      result.replaceChildren();
+      const heading = document.createElement("h2");
+      heading.textContent = "Result";
+      const out = document.createElement("ul");
+      for (const line of lines) {
+        const li = document.createElement("li");
+        li.textContent = line;
+        out.append(li);
+      }
+      result.append(heading, out);
+    };
+    document.getElementById("quit").onclick = async () => {
+      await fetch("/api/quit", {method: "POST", headers: {"X-Nexus-Setup-Token": token}});
     };
     load();
   </script>
@@ -191,7 +234,16 @@ def make_handler(app: SetupApp):
             self._deny(404, "not_found")
 
         def do_POST(self) -> None:
-            if urlparse(self.path).path != "/api/setup":
+            path = urlparse(self.path).path
+            if path == "/api/quit":
+                if not self._guard(mutating=True):
+                    return
+                app.stop.set()
+                self.send_response(200)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+            if path != "/api/setup":
                 self._deny(404, "not_found")
                 return
             if not self._guard(mutating=True):
@@ -240,7 +292,7 @@ def run_guided_setup(*, home: str | Path | None = None, directory: str | Path | 
     if open_browser:
         webbrowser.open(url)
     try:
-        threading.Event().wait()
+        app.stop.wait()
     except KeyboardInterrupt:
         pass
     finally:

@@ -10,6 +10,16 @@ builds:
 The macOS build from `macos-latest` is **Apple Silicon only**. It does not run
 on Intel Macs. An Intel or universal macOS build is not produced.
 
+## Minimum systems
+
+These minimums come from the toolchain that built the 0.4.0 installers:
+
+- **Windows:** Windows 10 x64 or later. The job ran on `windows-latest` (Windows Server 2025) with Python 3.12.10, whose Windows support starts at Windows 10.
+- **macOS:** macOS 12.1 or later on Apple Silicon. The job ran on macOS 26.7.3 (`macos-26-arm64`). PyInstaller rewrote the binary SDK version to 12.1.0 to match the embedded Python library.
+- **Linux:** x86_64 with glibc 2.43 or later. The AppImage was built on Ubuntu 26.04, and the build log reports glibc 2.43.
+
+Desktop wake on macOS needs the **Accessibility** permission: System Settings → Privacy & Security → Accessibility.
+
 Each job smoke-tests `--version` and `wake detect --json`, then writes SHA-256
 checksums. Pull requests upload the files as workflow artifacts. The workflow
 attaches them to a GitHub Release only when a release is published.

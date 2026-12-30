@@ -15,10 +15,14 @@ TOLERANCE_SEC = 300
 DEFAULT_COOLDOWN_SEC = 30.0
 DEFAULT_PAIR_LIMIT_PER_HOUR = 6
 DEFAULT_HOURLY_LIMIT = 30
-DEFAULT_ROUND_TRIP_TIMEOUT_SEC = 20.0
+DEFAULT_ROUND_TRIP_TIMEOUT_SEC = 90.0
 MAX_BODY = 64 * 1024
 PROBE_AGENT = "nexus-wake-probe"
 PING_PREFIX = "NEXUS_WAKE_PING nonce="
+PING_INSTRUCTION = (
+    "Reply through Nexus with this exact nonce so setup can confirm the round trip. "
+    "Then call read_messages."
+)
 
 DATA_DIR_NAME = ".firefly-nexus"
 WAKE_DIR_NAME = "wake"

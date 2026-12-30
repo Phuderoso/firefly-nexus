@@ -185,11 +185,11 @@ class MacDesktopBackend:
             if not confirmed:
                 result = {"status": "paste_not_confirmed"}
                 return result
-            if not _macos_frontmost_matches(app_name):
-                result = {"status": "focus_changed"}
-                return result
             if _macos_dialog_present(app_name):
                 result = {"status": "dialog_present"}
+                return result
+            if not _macos_frontmost_matches(app_name):
+                result = {"status": "focus_changed"}
                 return result
             sent = _run(["/usr/bin/osascript", "-e", 'tell application "System Events" to key code 36'])
             if sent.returncode != 0:
@@ -277,7 +277,7 @@ class LinuxDesktopBackend:
 
 def select_backend(home: Path | None = None) -> DesktopBackend:
     fake = os.environ.get("FIREFLY_NEXUS_WAKE_FAKE_DESKTOP")
-    if fake:
+    if fake and os.environ.get("FIREFLY_NEXUS_WAKE_TEST") == "1":
         return FakeDesktopBackend(Path(fake))
     system = platform.system()
     if system == "Darwin":
@@ -344,7 +344,7 @@ def _macos_hid_idle_seconds() -> float | None:
 
 def _macos_user_typing(app_name: str, first_text: str) -> bool:
     idle = _macos_hid_idle_seconds()
-    if idle is not None and idle < 1.2 and _macos_frontmost_matches(app_name):
+    if idle is not None and idle < 1.2:
         return True
     time.sleep(0.35)
     second = _macos_composer_state(app_name)

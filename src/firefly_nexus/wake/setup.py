@@ -12,10 +12,9 @@ from typing import Any
 
 from firefly_nexus.bridge.hello import hello
 from firefly_nexus.bridge.local_mcp import LocalMCP
-from firefly_nexus.wake.constants import PING_PREFIX, PROBE_AGENT
+from firefly_nexus.wake.constants import PING_INSTRUCTION, PING_PREFIX, PROBE_AGENT
 from firefly_nexus.wake.crypto import generate_secret, secret_mode_ok, write_secret
 from firefly_nexus.wake.detect import detect
-from firefly_nexus.wake.dispatch import dispatch_wake
 from firefly_nexus.wake.logutil import log_paths, remove_logs
 from firefly_nexus.wake.paths import (
     mailbox_dir,
@@ -106,16 +105,18 @@ def round_trip(
     hello(PROBE_AGENT, directory=str(directory), platform="cli")
     nonce = secrets.token_hex(8)
     sender = LocalMCP(directory, PROBE_AGENT)
-    sent = sender.send_message({"to": participant, "body": f"{PING_PREFIX}{nonce}", "subject": "wake-ping"})
-    dispatched = dispatch_wake(
-        recipient=participant,
-        sender=PROBE_AGENT,
-        msg_id=str(sent.get("id")),
-        created="",
-        home=home,
+    sent = sender.send_message(
+        {"to": participant, "body": f"{PING_PREFIX}{nonce}\n{PING_INSTRUCTION}", "subject": "wake-ping"}
     )
+    dispatched = {
+        "wake": sent.get("wake"),
+        "wake_mode": sent.get("wake_mode"),
+        "reason": sent.get("reason"),
+        "fix": sent.get("fix"),
+    }
     reply = _wait_reply(directory, nonce, participant, timeout)
-    if reply.get("ok"):
+    dispatch_failed = dispatched.get("wake") == "wake_failed"
+    if reply.get("ok") and not dispatch_failed:
         return {
             "wake": "ok",
             "round_trip": True,
@@ -128,7 +129,7 @@ def round_trip(
     else:
         status = "wake_failed"
     reason = reply.get("reason") or dispatched.get("reason") or "no_round_trip_reply"
-    if dispatched.get("wake") == "wake_failed":
+    if dispatch_failed:
         reason = dispatched.get("reason") or reason
     return {
         "wake": status,
@@ -147,7 +148,7 @@ def setup_wake(
     opt_in_desktop: list[str] | None = None,
     enable_services: bool = False,
     start: bool = True,
-    timeout: float = 20.0,
+    timeout: float = 90.0,
     dry_run: bool = False,
     isolated: bool | None = None,
 ) -> dict[str, Any]:
@@ -229,9 +230,6 @@ def setup_wake(
                 report["warnings"].append({"participant": name, "warning": "secret file mode is not 0600"})
             plan = service_plan(root, name, detected["os"])
             write_service(plan, detected["os"])
-            if enable_services:
-                loaded = load_service(plan, detected["os"], isolated=isolated_home)
-                plan["load"] = loaded
             manifest["services"].append(plan)
             manifest["files"].append(plan["path"])
             manifest["urls"].append(row["listen_url"])
@@ -246,10 +244,17 @@ def setup_wake(
 
     cfg["participants"] = planned_rows
     save_config(cfg, root)
+    if enable_services:
+        for plan in manifest.get("services") or []:
+            unload_service(plan, detected["os"], isolated=isolated_home)
+            plan["load"] = load_service(plan, detected["os"], isolated=isolated_home)
     save_manifest(manifest, root)
 
     servers: list[WakeServer] = []
-    if start:
+    services_live = enable_services and not isolated_home and any(
+        (item.get("load") or {}).get("loaded") for item in manifest.get("services") or []
+    )
+    if start and not services_live:
         servers = start_listeners(root)
         time.sleep(0.05)
 
@@ -307,7 +312,7 @@ def doctor_wake(
     *,
     home: str | Path | None = None,
     directory: str | Path | None = None,
-    timeout: float = 20.0,
+    timeout: float = 90.0,
 ) -> dict[str, Any]:
     root = resolve_home(home)
     box = mailbox_dir(root, directory)
@@ -366,6 +371,17 @@ def restore_wake(*, home: str | Path | None = None, dry_run: bool = False, isola
     planned.append(str(wake_dir(root) / "manifest.json"))
     if dry_run:
         return {"ok": True, "command": "wake.restore", "dry_run": True, "would_remove": planned}
+    restored_configs: list[str] = []
+    for item in manifest.get("configs") or []:
+        path = Path(str(item.get("path") or ""))
+        if item.get("created") and path.is_file() and not path.is_symlink():
+            path.unlink()
+            restored_configs.append(str(path))
+            continue
+        backup = Path(str(item.get("backup") or ""))
+        if backup.is_file() and not backup.is_symlink() and path.parent.is_dir() and not path.is_symlink():
+            path.write_bytes(backup.read_bytes())
+            restored_configs.append(str(path))
     os_name = detect(home=root).get("os") or "linux"
     for service in manifest.get("services") or []:
         unload_service(service, str(os_name), isolated=isolated_home)
@@ -405,6 +421,7 @@ def restore_wake(*, home: str | Path | None = None, dry_run: bool = False, isola
         "removed": removed,
         "leftover_secrets": leftover_secrets,
         "leftover_urls": leftover_urls,
+        "restored_configs": restored_configs,
     }
 
 

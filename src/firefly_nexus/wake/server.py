@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -21,7 +22,7 @@ from firefly_nexus.wake.store import load_config, participant_config
 
 
 class _ReuseHTTPServer(ThreadingHTTPServer):
-    allow_reuse_address = True
+    allow_reuse_address = os.name != "nt"
 
 
 class WakeServer:
@@ -44,12 +45,17 @@ class WakeServer:
         self._thread: threading.Thread | None = None
         self.port = int(self._httpd.server_address[1])
         self._pending_timer: threading.Timer | None = None
+        self._wake_lock = threading.Lock()
         self.last_status: str | None = None
+        if self.guard.pending():
+            self._schedule_pending()
 
     def _handler(self):
         server = self
 
         class Handler(BaseHTTPRequestHandler):
+            timeout = 10
+
             def log_message(self, fmt: str, *args: Any) -> None:
                 return
 
@@ -110,50 +116,60 @@ class WakeServer:
                     sender=sender,
                     dry_run=dry,
                 )
-                decision = server.guard.inspect(msg_id=msg_id, sender=sender, recipient=recipient)
-                if decision["action"] == "skip":
-                    log_event("skipped", home=server.home, reason=decision["status"], msg_id=msg_id)
-                    self._json(200, {"ok": True, "status": decision["status"]})
-                    return
-                if decision["action"] == "queue":
-                    server._schedule_pending()
-                    log_event("queued", home=server.home, reason="cooldown", msg_id=msg_id)
-                    self._json(200, {"ok": True, "status": "queued_cooldown", "remaining_sec": decision.get("remaining_sec")})
-                    return
                 if dry:
                     probe = server.adapter.probe()
                     log_event("dry_run", home=server.home, msg_id=msg_id, adapter=server.adapter.adapter_id)
                     self._json(200, {"ok": True, "status": "dry_run", "probe": probe})
                     return
-                try:
-                    result = server.adapter.wake(payload)
-                except Exception as exc:  # noqa: BLE001
-                    result = {"status": "error", "reason": type(exc).__name__}
-                status = str(result.get("status") or "error")
-                server.last_status = status
-                if status == "woken":
+                with server._wake_lock:
+                    decision = server.guard.inspect(msg_id=msg_id, sender=sender, recipient=recipient)
+                    if decision["action"] == "skip":
+                        log_event("skipped", home=server.home, reason=decision["status"], msg_id=msg_id)
+                        self._json(200, {"ok": True, "status": decision["status"]})
+                        return
+                    if decision["action"] == "queue":
+                        server._schedule_pending()
+                        log_event("queued", home=server.home, reason="cooldown", msg_id=msg_id)
+                        self._json(202, {"ok": True, "status": "queued_cooldown", "remaining_sec": decision.get("remaining_sec")})
+                        return
                     server.guard.mark_woken(sender=sender, recipient=recipient, msg_id=msg_id)
-                else:
-                    server.guard.mark_seen(msg_id)
-                log_event("wake", home=server.home, msg_id=msg_id, status=status, adapter=server.adapter.adapter_id)
-                self._json(200, {"ok": status == "woken", "status": status, **{k: v for k, v in result.items() if k != "nudge"}})
+                self._json(202, {"ok": True, "status": "accepted"})
+                threading.Thread(
+                    target=server._run_wake,
+                    args=(payload, sender, recipient, msg_id),
+                    daemon=True,
+                ).start()
 
         return Handler
+
+    def _run_wake(self, payload: dict[str, Any], sender: str, recipient: str, msg_id: str) -> None:
+        with self._wake_lock:
+            try:
+                result = self.adapter.wake(payload)
+            except Exception as exc:  # noqa: BLE001
+                result = {"status": "error", "reason": type(exc).__name__}
+            status = str(result.get("status") or "error")
+            self.last_status = status
+            log_event("wake", home=self.home, msg_id=msg_id, status=status, adapter=self.adapter.adapter_id)
 
     def _schedule_pending(self) -> None:
         cooldown = float(30 if self.cfg.get("cooldown_sec") is None else self.cfg.get("cooldown_sec"))
 
         def fire() -> None:
-            if not self.guard.take_pending():
+            pending = self.guard.take_pending()
+            if not pending:
                 return
-            try:
-                result = self.adapter.wake({"event": "nexus.wake", "dry_run": False})
-            except Exception as exc:  # noqa: BLE001
-                result = {"status": "error", "reason": type(exc).__name__}
-            status = str(result.get("status") or "error")
-            if status == "woken":
-                self.guard.mark_woken(sender="", recipient=self.participant, msg_id="")
-            log_event("wake", home=self.home, status=status, pending=True, adapter=self.adapter.adapter_id)
+            sender = str(pending.get("from") or "")
+            recipient = str(pending.get("to") or self.participant)
+            msg_id = str(pending.get("msg_id") or "")
+            decision = self.guard.inspect(msg_id=msg_id or "pending", sender=sender, recipient=recipient)
+            if decision["action"] != "wake":
+                if decision["action"] == "queue":
+                    self.guard.mark_pending(sender=sender, recipient=recipient, msg_id=msg_id)
+                    self._schedule_pending()
+                log_event("skipped", home=self.home, reason=decision["status"], pending=True)
+                return
+            self._run_wake({"event": "nexus.wake", "dry_run": False}, sender, recipient, msg_id)
 
         if self._pending_timer is not None:
             self._pending_timer.cancel()

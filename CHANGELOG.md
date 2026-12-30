@@ -8,6 +8,12 @@ https://github.com/Phuderoso/firefly-bridge/blob/main/CHANGELOG.md
 (first public release: firefly-bridge 0.4.0, on PyPI since 2026-11-26 UTC).
 Version history for readers: https://firefly-nexus.limeprime.online/#changelog
 
+## 0.4.0 (unreleased)
+
+- Guided setup connects selected clients: creates the participant, registers the Nexus MCP server with a backup, then sets up wake and runs the round trip.
+- Wake listeners answer a signed event immediately and perform the wake in the background.
+- `doctor` user-facing text says Nexus instead of bridge.
+
 ## 0.3.4 (2026-12-24)
 
 - `doctor` output uses neutral wording ("messaging service", "local stdio connector") instead of internal names.

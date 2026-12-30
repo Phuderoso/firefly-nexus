@@ -41,19 +41,23 @@ def verify(secret: bytes, header: str, body: bytes, *, now: float | None = None)
     if abs(clock - ts) > TOLERANCE_SEC:
         return False
     expected = hmac.new(secret, f"{ts}.".encode("ascii") + body, hashlib.sha256).hexdigest()
-    return hmac.compare_digest(expected, mac)
+    try:
+        return hmac.compare_digest(expected, mac)
+    except (TypeError, ValueError):
+        return False
 
 
-def _restrict_windows(path: Path) -> None:
+def _restrict_windows(path: Path) -> bool:
     user = os.environ.get("USERNAME") or os.environ.get("USER") or ""
     if not user:
-        return
-    subprocess.run(
+        return False
+    proc = subprocess.run(
         ["icacls", str(path), "/inheritance:r", "/grant:r", f"{user}:(R,W)"],
         check=False,
         capture_output=True,
         text=True,
     )
+    return proc.returncode == 0
 
 
 def write_secret(path: Path, value: str) -> None:
@@ -78,8 +82,8 @@ def write_secret(path: Path, value: str) -> None:
         os.chmod(path, 0o600)
     except OSError:
         pass
-    if os.name == "nt":
-        _restrict_windows(path)
+    if os.name == "nt" and not _restrict_windows(path):
+        raise OSError("could not restrict the wake secret to the current Windows user")
 
 
 def load_secret(path: Path) -> bytes | None:
@@ -92,7 +96,17 @@ def load_secret(path: Path) -> bytes | None:
 
 def secret_mode_ok(path: Path) -> bool:
     if os.name == "nt":
-        return path.is_file()
+        if not path.is_file():
+            return False
+        proc = subprocess.run(["icacls", str(path)], check=False, capture_output=True, text=True)
+        text = (proc.stdout or "") + (proc.stderr or "")
+        user = os.environ.get("USERNAME") or os.environ.get("USER") or ""
+        if proc.returncode != 0 or not user:
+            return False
+        lowered = text.lower()
+        if "everyone" in lowered or "builtin\\users" in lowered:
+            return False
+        return user.lower() in lowered
     try:
         mode = stat.S_IMODE(path.stat().st_mode)
     except OSError:
