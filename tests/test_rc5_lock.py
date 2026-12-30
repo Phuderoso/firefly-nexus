@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from firefly_nexus.bridge.authority import AuthorityError, TargetAuthority
+from firefly_nexus.engine.authority import AuthorityError, TargetAuthority
 
 
 @pytest.fixture

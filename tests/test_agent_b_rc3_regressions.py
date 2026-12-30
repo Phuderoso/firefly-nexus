@@ -72,6 +72,6 @@ def test_quiet_boundary_before_claim_does_not_poison_remote_lease(make_broker):
 
 
 def test_rc2_package_exports_are_preserved():
-    from firefly_nexus.bridge import Bridge, Receipt
+    from firefly_nexus.engine import Nexus, Receipt
 
-    assert Bridge is not None and Receipt is not None
+    assert Nexus is not None and Receipt is not None

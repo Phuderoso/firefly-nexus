@@ -2,7 +2,7 @@
   "mcpServers": {
     "firefly": {
       "type": "streamableHttp",
-      "url": "https://bridge.example.com/mcp",
+      "url": "https://nexus.example.com/mcp",
       "headers": {
         "Authorization": "Bearer YOUR_TOKEN"
       },

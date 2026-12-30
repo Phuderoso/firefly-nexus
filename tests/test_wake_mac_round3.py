@@ -7,7 +7,7 @@ import os
 import subprocess
 import sys
 
-from firefly_nexus.bridge.local_mcp import default_dir
+from firefly_nexus.engine.local_mcp import default_dir
 from firefly_nexus.wake.desktop import system_dialog_blocks
 from firefly_nexus.wake.headless import approve_cursor_mcp, prepare_headless
 from firefly_nexus.wake.paths import secret_path
@@ -52,7 +52,7 @@ def test_mcp_server_starts_with_generated_home_env(tmp_path):
     env["FIREFLY_NEXUS_HOME"] = str(home)
     env.pop("FIREFLY_NEXUS_LOCAL_DIR", None)
     script = (
-        "from firefly_nexus.bridge.local_mcp import default_dir\n"
+        "from firefly_nexus.engine.local_mcp import default_dir\n"
         "print(default_dir())\n"
     )
     proc = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, env=env, check=False)

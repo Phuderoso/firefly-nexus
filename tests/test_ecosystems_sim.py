@@ -1,6 +1,6 @@
 """0.8.0: offline checks for the ecosystem layer (A2A lifecycle, SSE, OpenAPI, tool formats,
 federation envelopes, OAuth client helpers). The Worker-level wire simulation runs with
-"python -m firefly_nexus.bridge.simulate --start" (needs Node + wrangler); set FFB_SIM_WORKERS=1 to
+"python -m firefly_nexus.engine.simulate --start" (needs Node + wrangler); set FFB_SIM_WORKERS=1 to
 run it from pytest too."""
 
 from __future__ import annotations
@@ -15,9 +15,9 @@ import urllib.request
 
 import pytest
 
-from firefly_nexus.bridge import federation, oauth, tool_schemas
-from firefly_nexus.bridge.serve import Adapter, openapi_doc, serve_in_thread
-from firefly_nexus.bridge.simulate import SAMPLE_CALLS, parse_sse, validate_openapi
+from firefly_nexus.engine import federation, oauth, tool_schemas
+from firefly_nexus.engine.serve import Adapter, openapi_doc, serve_in_thread
+from firefly_nexus.engine.simulate import SAMPLE_CALLS, parse_sse, validate_openapi
 
 TOKEN = "local-token-0123456789abcdef"
 TOOLS = [
@@ -236,13 +236,13 @@ def test_oauth_helpers(tmp_path):
     assert "code_challenge_method=S256" in u and "resource=https%3A%2F%2Fh%2Fmcp" in u
     info = oauth.save_tokens(tmp_path / "t.json", {"access_token": "a" * 43, "refresh_token": "r" * 43})
     assert info["token_printed"] is False and oct((tmp_path / "t.json").stat().st_mode & 0o777) == "0o600"
-    from firefly_nexus.bridge.mailbox import load_token
+    from firefly_nexus.engine.mailbox import load_token
     assert load_token(token_file=str(tmp_path / "t.json")) == "a" * 43
 
 
 @pytest.mark.skipif(os.environ.get("FFB_SIM_WORKERS") != "1" or not shutil.which("npx"), reason="needs wrangler; set FFB_SIM_WORKERS=1")
 def test_worker_wire_simulation(tmp_path):
-    from firefly_nexus.bridge.simulate import main
+    from firefly_nexus.engine.simulate import main
 
     here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     assert main(["--start", "--worker-dir", os.path.join(here, "deploy", "cloudflare"), "--report", str(tmp_path / "r.json")]) == 0

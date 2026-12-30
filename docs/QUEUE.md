@@ -7,7 +7,7 @@ A fila do firefly-nexus pode gravar o estado em disco para sobreviver a um resta
 - Sem `[channel_queue]` (ou com `state_path` vazio) a Outbox continua **só em memória**, igual ao comportamento anterior. Nada é escrito.
 - Com `state_path` apontando para um arquivo JSON, cada mudança de estado (enqueue, defer, settle, in_flight) é gravada. No start, a Outbox carrega o arquivo e `next_due_at()` reflete o que foi restaurado, para o timer único rearmar.
 
-O daemon lê o caminho com `load_queue_state_path(cfg.config_path)`. `state_path` **não** entra em `BridgeConfig`. O diretório pai precisa existir: a Outbox não cria pais.
+O daemon lê o caminho com `load_queue_state_path(cfg.config_path)`. `state_path` **não** entra em `NexusConfig`. O diretório pai precisa existir: a Outbox não cria pais.
 
 ## O que vai no arquivo
 

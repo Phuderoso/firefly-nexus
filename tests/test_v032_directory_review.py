@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import json
 
-from firefly_nexus.bridge.local_mcp import TOOLS, LocalMCP
+from firefly_nexus.engine.local_mcp import TOOLS, LocalMCP
 
 READ_ONLY = {"find_agent", "list_participants", "read_messages", "mailbox_status", "verify_envelope", "doctor"}
 WRITE = {"send_message", "update_profile", "mark_read"}

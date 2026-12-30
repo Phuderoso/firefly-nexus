@@ -1,8 +1,8 @@
 """speaker.py must stay standalone (stdlib only): channel-gh can run with only
-firefly_nexus.bridge/speaker.py copied next to it and the package NOT installed.
+firefly_nexus.engine/speaker.py copied next to it and the package NOT installed.
 
-Python runs with -S (no site-packages, so no installed/editable firefly_nexus.bridge) from a temp
-copy of the documented layout: <dir>/scripts/channel-gh + <dir>/firefly_nexus.bridge/speaker.py.
+Python runs with -S (no site-packages, so no installed/editable firefly_nexus.engine) from a temp
+copy of the documented layout: <dir>/scripts/channel-gh + <dir>/firefly_nexus.engine/speaker.py.
 """
 
 from __future__ import annotations
@@ -19,9 +19,9 @@ EXAMPLE = ROOT / "examples" / "config.example.toml"
 
 def _layout(tmp_path: Path) -> Path:
     (tmp_path / "scripts").mkdir()
-    (tmp_path / "src" / "firefly_nexus" / "bridge").mkdir(parents=True)
+    (tmp_path / "src" / "firefly_nexus" / "engine").mkdir(parents=True)
     shutil.copy2(ROOT / "scripts" / "channel-gh", tmp_path / "scripts" / "channel-gh")
-    shutil.copy2(ROOT / "src" / "firefly_nexus" / "bridge" / "speaker.py", tmp_path / "src" / "firefly_nexus" / "bridge" / "speaker.py")
+    shutil.copy2(ROOT / "src" / "firefly_nexus" / "engine" / "speaker.py", tmp_path / "src" / "firefly_nexus" / "engine" / "speaker.py")
     return tmp_path / "scripts" / "channel-gh"
 
 
@@ -65,7 +65,7 @@ def test_standalone_speaker_load_key(tmp_path: Path) -> None:
     os.chmod(key, 0o600)
     code = (
         "import importlib.util,sys;"
-        f"s=importlib.util.spec_from_file_location('sp', {str(tmp_path / 'src' / 'firefly_nexus' / 'bridge' / 'speaker.py')!r});"
+        f"s=importlib.util.spec_from_file_location('sp', {str(tmp_path / 'src' / 'firefly_nexus' / 'engine' / 'speaker.py')!r});"
         "m=importlib.util.module_from_spec(s);sys.modules['sp']=m;s.loader.exec_module(m);"
         f"print(len(m.load_key({str(key)!r})))"
     )

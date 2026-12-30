@@ -11,8 +11,8 @@ import urllib.request
 
 import pytest
 
-from firefly_nexus.bridge.hello import hello
-from firefly_nexus.bridge.local_mcp import LocalMCP
+from firefly_nexus.engine.hello import hello
+from firefly_nexus.engine.local_mcp import LocalMCP
 from firefly_nexus.wake.constants import FIXED_NUDGE, PING_PREFIX, SIG_HEADER
 from firefly_nexus.wake.crypto import generate_secret, sign, write_secret
 from firefly_nexus.wake.events import build_event, encode_event

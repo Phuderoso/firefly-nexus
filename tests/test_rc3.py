@@ -12,21 +12,21 @@ from test_rc2 import begin
 from test_rc2 import make_broker as make_broker
 from test_v030 import permission, ready
 
-from firefly_nexus.bridge import __version__
-from firefly_nexus.bridge.audit import local_time
-from firefly_nexus.bridge.broker_store import BrokerStore
-from firefly_nexus.bridge.config import BridgeConfig, ConfigError, load_config
-from firefly_nexus.bridge.doctor import doctor
-from firefly_nexus.bridge.permissions import PermissionPolicy
+from firefly_nexus.engine import __version__
+from firefly_nexus.engine.audit import local_time
+from firefly_nexus.engine.broker_store import BrokerStore
+from firefly_nexus.engine.config import NexusConfig, ConfigError, load_config
+from firefly_nexus.engine.doctor import doctor
+from firefly_nexus.engine.permissions import PermissionPolicy
 
-TIMERS = [name for name in BridgeConfig.__dataclass_fields__ if name.endswith("_s")]
+TIMERS = [name for name in NexusConfig.__dataclass_fields__ if name.endswith("_s")]
 
 
 @pytest.mark.parametrize("field", TIMERS)
 @pytest.mark.parametrize("value", [math.nan, math.inf, -math.inf])
 def test_all_timers_reject_nonfinite_direct_env_and_toml(field, value, tmp_path):
     with pytest.raises(ConfigError):
-        BridgeConfig(**{field: value}).validate(require_target=False)
+        NexusConfig(**{field: value}).validate(require_target=False)
     with pytest.raises(ConfigError):
         load_config(env={"FIREFLY_NEXUS_" + field.upper(): str(value)}, require_target=False)
     path = tmp_path / "invalid.toml"
@@ -39,8 +39,8 @@ def test_runtime_metadata_doctor_and_package_versions_agree(tmp_path):
     root = Path(__file__).parents[1]
     package_version = tomllib.loads((root / "pyproject.toml").read_text())["project"]["version"]
     assert __version__ == package_version == "0.4.0"
-    assert doctor(BridgeConfig(state_dir=str(tmp_path)))["version"] == __version__
-    source = (root / "src" / "firefly_nexus" / "bridge" / "daemon.py").read_text()
+    assert doctor(NexusConfig(state_dir=str(tmp_path)))["version"] == __version__
+    source = (root / "src" / "firefly_nexus" / "engine" / "daemon.py").read_text()
     assert '"version": __version__' in source
 
 
@@ -211,7 +211,7 @@ def test_controls_have_atomic_bounded_private_history_across_restart(tmp_path):
 def test_audit_hashes_secrets_and_recovers_typed_times_when_redactor_fails(
     make_broker, monkeypatch
 ):
-    from firefly_nexus.bridge import privacy
+    from firefly_nexus.engine import privacy
 
     with pytest.warns(RuntimeWarning):
         d = make_broker(agent_a_permission_mode="allow_all_own_turns")
@@ -250,7 +250,7 @@ def test_audit_hashes_secrets_and_recovers_typed_times_when_redactor_fails(
 )
 def test_invalid_quiet_hours_and_pacing_are_rejected(values):
     with pytest.raises(ConfigError):
-        BridgeConfig(**values).validate(require_target=False)
+        NexusConfig(**values).validate(require_target=False)
 
 
 def wall(value):
@@ -270,7 +270,7 @@ def wall(value):
     ],
 )
 def test_quiet_boundaries_and_zone(start, end, moment, quiet):
-    cfg = BridgeConfig(quiet_hours_start=start, quiet_hours_end=end)
+    cfg = NexusConfig(quiet_hours_start=start, quiet_hours_end=end)
     assert cfg.validate(require_target=False).quiet_now(wall(moment)) is quiet
 
 
@@ -424,7 +424,7 @@ def test_malformed_protected_request_is_denied_without_audit_crash(make_broker, 
 def test_quiet_hours_cover_both_dst_folds():
     """A zone with a repeated hour keeps both folds inside the quiet window."""
     zone = ZoneInfo("America/Los_Angeles")
-    cfg = BridgeConfig(
+    cfg = NexusConfig(
         quiet_hours_start="01:00",
         quiet_hours_end="02:00",
         quiet_hours_timezone="America/Los_Angeles",
@@ -450,7 +450,7 @@ def test_rc2_terminal_migration_sets_conservative_floor_once(tmp_path):
     )
     conn.commit()
     conn.close()
-    cfg = BridgeConfig(
+    cfg = NexusConfig(
         sender_interval_s=0,
         target_interval_s=0,
         post_turn_interval_s=60,

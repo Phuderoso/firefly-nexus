@@ -9,7 +9,7 @@ resp = client.responses.create(
     tools=[{
         "type": "mcp",
         "server_label": "firefly",
-        "server_url": "https://bridge.example.com/mcp",
+        "server_url": "https://nexus.example.com/mcp",
         "headers": {"Authorization": "Bearer " + os.environ["FIREFLY_TOKEN"]},
         "require_approval": {"never": {"tool_names": ["ler_mensagens", "estado_caixa"]}},
     }],

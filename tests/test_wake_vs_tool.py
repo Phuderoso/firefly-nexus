@@ -9,12 +9,12 @@ import unittest
 import warnings
 from pathlib import Path
 
-from firefly_nexus.bridge.channel import ChannelConfig, run_channel_turn
-from firefly_nexus.bridge.config import BridgeConfig, load_config
-from firefly_nexus.bridge.daemon import AcpSession, Daemon
-from firefly_nexus.bridge.permissions import PermissionPolicy
-from firefly_nexus.bridge.queue import Turn
-from firefly_nexus.bridge.wake_envelope import (
+from firefly_nexus.engine.channel import ChannelConfig, run_channel_turn
+from firefly_nexus.engine.config import NexusConfig, load_config
+from firefly_nexus.engine.daemon import AcpSession, Daemon
+from firefly_nexus.engine.permissions import PermissionPolicy
+from firefly_nexus.engine.queue import Turn
+from firefly_nexus.engine.wake_envelope import (
     KIND_RECADO,
     KIND_TOOL_REQUEST,
     WAKE_ORIGIN_DENY_REASON,
@@ -368,7 +368,7 @@ class _PermCapture:
 
 
 def _wake_session(tmp: Path, *, wake_origin: bool, allow_all: bool = True) -> AcpSession:
-    cfg = BridgeConfig(
+    cfg = NexusConfig(
         session_id="sess-example-0001",
         live_send=True,
         state_dir=str(tmp),
@@ -466,7 +466,7 @@ class DaemonWakeOriginDenyTests(unittest.TestCase):
     def test_enqueue_wake_origin_flag_and_channel_mark(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
-            cfg = BridgeConfig(
+            cfg = NexusConfig(
                 socket_path=str(tmp_path / "leader.sock"),
                 session_id="sess-example-0001",
                 live_send=True,
@@ -511,7 +511,7 @@ class DaemonWakeOriginDenyTests(unittest.TestCase):
 
 class DeploymentFileRegressionTests(unittest.TestCase):
     def test_no_allow_all_on_peerb_profile_in_source(self) -> None:
-        tel = (ROOT / "src" / "firefly_nexus" / "bridge" / "channel.py").read_text(encoding="utf-8")
+        tel = (ROOT / "src" / "firefly_nexus" / "engine" / "channel.py").read_text(encoding="utf-8")
         self.assertIn('permission_mode: str = "pending"', tel)
         self.assertNotIn('permission_mode: str = "allow_all_own_turns"', tel)
         # Deployment example is the only compiled trio of allow_all lines.

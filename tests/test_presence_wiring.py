@@ -13,9 +13,9 @@ from unittest import mock
 
 import pytest
 
-from firefly_nexus.bridge import presence as pr
-from firefly_nexus.bridge import presence_heartbeat as hb
-from firefly_nexus.bridge import speaker as sp
+from firefly_nexus.engine import presence as pr
+from firefly_nexus.engine import presence_heartbeat as hb
+from firefly_nexus.engine import speaker as sp
 from tests.hmac_fixtures import keyring_config_lines, make_keyring, signed_body, signed_kwargs
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -97,7 +97,7 @@ def test_stub_heartbeat_goes_stale_after_max_age(tmp_path: Path) -> None:
 
 
 def test_stub_has_no_loop_process_or_tui() -> None:
-    body = (ROOT / "src" / "firefly_nexus" / "bridge" / "presence_heartbeat.py").read_text(encoding="utf-8").split('"""', 2)[2]
+    body = (ROOT / "src" / "firefly_nexus" / "engine" / "presence_heartbeat.py").read_text(encoding="utf-8").split('"""', 2)[2]
     for bad in ("while ", "subprocess", "socket", "tmux", "launchctl", "sleep(", "Popen", "os.kill", "thread"):
         assert bad not in body, bad
 

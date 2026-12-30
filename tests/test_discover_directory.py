@@ -20,7 +20,7 @@ from pathlib import Path
 
 import pytest
 
-from firefly_nexus.bridge import discover
+from firefly_nexus.engine import discover
 
 SECRET = "super-secret-value-do-not-print-123456"
 DB_SUFFIXES = (".db", ".sqlite", ".sqlite3", "-wal", "-shm")
@@ -76,7 +76,7 @@ def guard_db(monkeypatch):
 
 
 def run(capsys, *args: str) -> tuple[int, str, str]:
-    from firefly_nexus.bridge.cli import main
+    from firefly_nexus.engine.cli import main
     code = main(["discover", *args])
     cap = capsys.readouterr()
     return code, cap.out, cap.err
@@ -127,7 +127,7 @@ def test_apply_requires_explicit_consent(home, capsys):
 def test_apply_backs_up_preserves_secrets_and_registry_0600(home, guard_db, capsys):
     cursor = home / ".cursor" / "mcp.json"
     original = cursor.read_text()
-    code, out, err = run(capsys, "--home", str(home), "--apply", "--yes", "--mailbox-url", "https://bridge.example.com")
+    code, out, err = run(capsys, "--home", str(home), "--apply", "--yes", "--mailbox-url", "https://nexus.example.com")
     assert code == 0, err
     data = json.loads(cursor.read_text())
     assert data["mcpServers"]["other"]["env"]["API_KEY"] == SECRET
@@ -156,7 +156,7 @@ def test_apply_refuses_database_targets(tmp_path):
 
 
 def test_apply_refuses_mailbox_url_with_credentials(home, capsys):
-    code, out, err = run(capsys, "--home", str(home), "--apply", "--yes", "--mailbox-url", "https://user:pw@bridge.example.com")
+    code, out, err = run(capsys, "--home", str(home), "--apply", "--yes", "--mailbox-url", "https://user:pw@nexus.example.com")
     assert code == 2
     assert not (home / ".firefly-nexus" / "registry.json").exists()
 

@@ -3,7 +3,7 @@
 import pytest
 from test_rc2 import make_broker as make_broker
 
-from firefly_nexus.bridge.config import BridgeConfig, ConfigError, load_config
+from firefly_nexus.engine.config import NexusConfig, ConfigError, load_config
 
 
 @pytest.mark.parametrize(
@@ -17,7 +17,7 @@ from firefly_nexus.bridge.config import BridgeConfig, ConfigError, load_config
 )
 def test_below_minimum_requires_explicit_flag_direct_toml_env(tmp_path, field, value):
     with pytest.raises(ConfigError, match="explicit_optout"):
-        BridgeConfig(**{field: value}).validate(require_target=False)
+        NexusConfig(**{field: value}).validate(require_target=False)
     path = tmp_path / "below-floor.toml"
     path.write_text(f"{field}={value}\n")
     with pytest.raises(ConfigError, match="explicit_optout"):
@@ -31,11 +31,11 @@ def test_below_minimum_requires_explicit_flag_direct_toml_env(tmp_path, field, v
 def test_optout_is_not_a_numeric_bounds_or_nonfinite_bypass():
     for value in (-1, float("nan"), float("inf")):
         with pytest.raises(ConfigError):
-            BridgeConfig(pacing_minimums_enabled=False, post_turn_interval_s=value).validate(
+            NexusConfig(pacing_minimums_enabled=False, post_turn_interval_s=value).validate(
                 require_target=False
             )
     with pytest.raises(ConfigError, match="not_bool"):
-        BridgeConfig(pacing_minimums_enabled="false").validate(require_target=False)
+        NexusConfig(pacing_minimums_enabled="false").validate(require_target=False)
 
 
 def test_default_floors_and_explicit_optout_are_visible_in_status(make_broker):

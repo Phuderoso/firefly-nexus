@@ -82,7 +82,7 @@ def isolated_home(tmp_path, monkeypatch):
 @pytest.fixture
 def plugins(monkeypatch):
     eps = [
-        make_ep("bridge", "tests.test_autostart_cli:fake_main", ("firefly-nexus", "0.10.0")),
+        make_ep("nexus", "tests.test_autostart_cli:fake_main", ("firefly-nexus", "0.10.0")),
         make_ep("broken", "tests.no_such_module_xyz:main", ("broken-svc", "0.1")),
         make_ep("crash", "tests.test_autostart_cli:crash_main", ("crash-svc", "0.1")),
     ]
@@ -115,7 +115,8 @@ def test_version_parity_020():
     proj = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
     assert proj["version"] == "0.4.0"
     assert proj["dependencies"] == []  # 0.3.1 ships the engine itself
-    assert proj["optional-dependencies"]["bridge"] == []
+    assert proj["optional-dependencies"]["nexus"] == []
+    assert proj["optional-dependencies"]["bridge"] == []  # deprecated alias
     assert proj["optional-dependencies"]["all"] == []
     assert cli.main(["--version"]) == 0
 
@@ -133,10 +134,10 @@ def test_runtime_crash_exit_3_clean_and_others_survive(plugins, capsys):
     assert cli.main(["crash"]) == 3
     err = capsys.readouterr().err
     assert "crashed" in err and "RuntimeError: boom in plugin" in err and "Traceback" not in err
-    assert cli.main(["bridge", "x"]) == 7
+    assert cli.main(["nexus", "x"]) == 7
     assert cli.main(["services"]) == 0
     out = capsys.readouterr().out
-    assert "bridge -> firefly-nexus 0.10.0" in out and "crash -> crash-svc" in out
+    assert "nexus -> firefly-nexus 0.10.0" in out and "crash -> crash-svc" in out
 
 
 def test_plugin_systemexit_code_passthrough(monkeypatch):
@@ -150,7 +151,7 @@ def test_discovery_enumeration_failure_isolated(monkeypatch, capsys):
         raise RuntimeError("metadata exploded")
 
     monkeypatch.setattr(registry, "entry_points", boom)
-    assert list(registry.discover()) == ["bridge"]  # 0.3.1: the built-in engine survives enumeration failures
+    assert list(registry.discover()) == ["nexus"]  # 0.3.1: the built-in engine survives enumeration failures
     assert cli.main(["services"]) == 3
     assert "metadata exploded" in capsys.readouterr().err
     assert cli.main(["--help"]) == 0
@@ -165,19 +166,19 @@ class BadEp:
 
 
 def test_one_bad_entry_point_does_not_hide_others(monkeypatch):
-    good = make_ep("bridge", "tests.test_autostart_cli:fake_main", ("firefly-nexus", "0.10.0"))
+    good = make_ep("nexus", "tests.test_autostart_cli:fake_main", ("firefly-nexus", "0.10.0"))
     monkeypatch.setattr(registry, "entry_points", lambda group: [BadEp(), good])
     disc = registry.discover_safe()
-    assert list(disc.services) == ["bridge"] and disc.errors
+    assert list(disc.services) == ["nexus"] and disc.errors
 
 
-def test_bridge_version_drift_warning(monkeypatch, capsys):
+def test_engine_version_drift_warning(monkeypatch, capsys):
     monkeypatch.setattr(registry, "entry_points",
-                        lambda group: [make_ep("bridge", "tests.test_autostart_cli:fake_main", ("firefly-nexus", "0.9.3"))])
+                        lambda group: [make_ep("nexus", "tests.test_autostart_cli:fake_main", ("firefly-nexus", "0.9.3"))])
     assert cli.main(["services"]) == 0
     out = capsys.readouterr()
     # 0.3.1: the engine is built in; an entry point from this distribution is not a separate old engine.
-    assert "bridge -> firefly-nexus" in out.out
+    assert "nexus -> firefly-nexus" in out.out
     assert registry.version_at_least("0.10.0", "0.10.0")
     assert registry.version_at_least("0.10.1", "0.10.0")
     assert not registry.version_at_least("0.9.9", "0.10.0")
@@ -212,7 +213,7 @@ def test_doctor_is_read_only_and_offline(plugins, tmp_path, capsys, monkeypatch)
     assert any(j["status"] == "corrupt" for j in st["json"])
     assert any(lk["status"] == "dead" for lk in st["locks"])
     names = {s["name"]: s for s in rep["checks"]["plugins"]["services"]}
-    assert names["broken"]["load"] == "error" and names["bridge"]["load"] == "ok"
+    assert names["broken"]["load"] == "error" and names["nexus"]["load"] == "ok"
     assert rep["exit_code"] == 3 and rc == 3
     rc2 = cli.main(["doctor"])
     text = capsys.readouterr().out
@@ -222,13 +223,13 @@ def test_doctor_is_read_only_and_offline(plugins, tmp_path, capsys, monkeypatch)
 
 def test_doctor_healthy_when_plugins_ok(monkeypatch, tmp_path, capsys):
     monkeypatch.setattr(registry, "entry_points", lambda group: [])
-    monkeypatch.setattr(cli, "_bridge_check", lambda services: {"status": "ok", "detail": "x", "path_a_stdio": "ok"})
+    monkeypatch.setattr(cli, "_engine_check", lambda services: {"status": "ok", "detail": "x", "path_a_stdio": "ok"})
     monkeypatch.setattr(cli, "_environment_check", lambda: {"status": "ok", "notes": [], "python": "3", "platform": "x"})
     rc, rep = _doctor_json(capsys)
     assert rc == 0 and rep["ok"] is True
 
 
-def test_doctor_bridge_flags_still_go_to_bridge(plugins):
+def test_doctor_engine_flags_still_go_to_engine(plugins):
     assert cli.main(["doctor", "--local-mcp"]) == 7
     assert CALLS[-1] == ["doctor", "--local-mcp"]
     assert cli.main(["doctor", "--config", "x.toml"]) == 7
@@ -515,14 +516,14 @@ def test_autostart_macos_plist_spaces_and_accents(capsys):
     text = capsys.readouterr().out
     data = plistlib.loads(text.encode("utf-8"))
     assert data["ProgramArguments"][0] == ACCENT_PROG
-    assert data["ProgramArguments"][1:] == ["-m", "firefly_nexus", "bridge", "watch"]
+    assert data["ProgramArguments"][1:] == ["-m", "firefly_nexus", "nexus", "watch"]
     assert data["RunAtLoad"] is True and data["WorkingDirectory"] == "/Users/josé/Meus dados"
 
 
 def test_autostart_linux_unit_quoting(capsys):
     assert cli.main(["autostart", "render", "--platform", "linux", "--program", ACCENT_PROG]) == 0
     text = capsys.readouterr().out
-    assert f'ExecStart="{ACCENT_PROG}" "-m" "firefly_nexus" "bridge" "watch"' in text
+    assert f'ExecStart="{ACCENT_PROG}" "-m" "firefly_nexus" "nexus" "watch"' in text
     assert "Restart=on-failure" in text and "WantedBy=default.target" in text
     assert autostart.systemd_quote("100%") == '"100%%"'
     assert autostart.systemd_quote('a"b') == '"a\\"b"'
@@ -530,19 +531,19 @@ def test_autostart_linux_unit_quoting(capsys):
 
 def test_autostart_windows_task_xml(capsys):
     assert cli.main(["autostart", "render", "--platform", "win32", "--program", WIN_PROG,
-                     "--", "bridge", "watch", "--name", "olá mundo"]) == 0
+                     "--", "nexus", "watch", "--name", "olá mundo"]) == 0
     text = capsys.readouterr().out
     root = ET.fromstring(text.encode("utf-8"))
     ns = {"t": "http://schemas.microsoft.com/windows/2004/02/mit/task"}
     assert root.find(".//t:Command", ns).text == WIN_PROG
     args = root.find(".//t:Arguments", ns).text
-    assert args == '-m firefly_nexus bridge watch --name "olá mundo"'
+    assert args == '-m firefly_nexus nexus watch --name "olá mundo"'
     assert root.find(".//t:LogonTrigger", ns) is not None
     assert root.find(".//t:RestartOnFailure", ns) is not None
 
 
 def test_autostart_custom_service_args_and_xml_escape(capsys):
-    assert cli.main(["autostart", "render", "--platform", "macos", "--", "bridge", "serve", "--x", "a&b<c"]) == 0
+    assert cli.main(["autostart", "render", "--platform", "macos", "--", "nexus", "serve", "--x", "a&b<c"]) == 0
     data = plistlib.loads(capsys.readouterr().out.encode("utf-8"))
     assert data["ProgramArguments"][-1] == "a&b<c"
 
@@ -781,7 +782,7 @@ def test_round2_cli_uses_shared_sqlite_check():
 @pytest.mark.parametrize("plat", ["macos", "linux", "windows"])
 def test_round2_autostart_rejects_control_characters(bad, plat):
     with pytest.raises(ValueError):
-        autostart.render(plat, args=["bridge", "watch" + bad])
+        autostart.render(plat, args=["nexus", "watch" + bad])
     with pytest.raises(ValueError):
         autostart.render(plat, program=["/opt/fire fly/" + bad + "python"])
 
@@ -810,7 +811,7 @@ def _fake_pep(cli_on_path, in_venv):
 
 def test_round2_doctor_cli_not_on_path_in_venv_is_informational(monkeypatch, tmp_path, capsys):
     monkeypatch.setattr(registry, "entry_points", lambda group: [])
-    monkeypatch.setattr(cli, "_bridge_check", lambda services: {"status": "ok", "detail": "x", "path_a_stdio": "ok"})
+    monkeypatch.setattr(cli, "_engine_check", lambda services: {"status": "ok", "detail": "x", "path_a_stdio": "ok"})
     monkeypatch.setattr(resilience, "check_pep668", lambda cli_name="firefly-nexus": _fake_pep(False, True))
     state = tmp_path / "clean-state"
     state.mkdir()
@@ -825,7 +826,7 @@ def test_round2_doctor_cli_not_on_path_in_venv_is_informational(monkeypatch, tmp
 
 def test_round2_doctor_cli_not_on_path_outside_venv_still_warns(monkeypatch, tmp_path, capsys):
     monkeypatch.setattr(registry, "entry_points", lambda group: [])
-    monkeypatch.setattr(cli, "_bridge_check", lambda services: {"status": "ok", "detail": "x", "path_a_stdio": "ok"})
+    monkeypatch.setattr(cli, "_engine_check", lambda services: {"status": "ok", "detail": "x", "path_a_stdio": "ok"})
     monkeypatch.setattr(resilience, "check_pep668", lambda cli_name="firefly-nexus": _fake_pep(False, False))
     monkeypatch.setattr(cli.sys, "prefix", "/same")
     monkeypatch.setattr(cli.sys, "base_prefix", "/same")

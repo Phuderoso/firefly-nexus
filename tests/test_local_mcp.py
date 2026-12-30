@@ -13,8 +13,8 @@ from pathlib import Path
 
 import pytest
 
-from firefly_nexus.bridge import discover, local_mcp
-from firefly_nexus.bridge.local_mcp import LocalMCP
+from firefly_nexus.engine import discover, local_mcp
+from firefly_nexus.engine.local_mcp import LocalMCP
 
 
 def call(srv: LocalMCP, name: str, args: dict | None = None) -> tuple[dict, bool]:
@@ -58,7 +58,7 @@ def test_stdio_initialize_list_call_and_notifications(tmp_path):
 
 def test_local_mcp_alias_and_dir_flag(tmp_path):
     msg = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "estado_caixa", "arguments": {}}}) + "\n"
-    p = subprocess.run([sys.executable, "-m", "firefly_nexus.bridge", "local-mcp", "--dir", str(tmp_path / "x"), "--agent", "planner"],
+    p = subprocess.run([sys.executable, "-m", "firefly_nexus.engine", "local-mcp", "--dir", str(tmp_path / "x"), "--agent", "planner"],
                        input=msg, capture_output=True, text=True, timeout=20)
     assert p.returncode == 0, p.stderr
     assert json.loads(json.loads(p.stdout)["result"]["content"][0]["text"])["agent"] == "planner"
@@ -225,14 +225,14 @@ def test_discover_wires_nexus_mcp_with_atomic_backup(tmp_path, monkeypatch):
 
 
 def test_cli_has_mcp_subcommand_that_discover_writes():
-    from firefly_nexus.bridge import cli
+    from firefly_nexus.engine import cli
     assert "mcp" in cli._SUBCOMMANDS and "local-mcp" in cli._SUBCOMMANDS
 
 
 def test_doctor_local_mcp_self_test(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("HOME", str(tmp_path))
-    from firefly_nexus.bridge.cli import main
-    from firefly_nexus.bridge.doctor import local_mcp_check
+    from firefly_nexus.engine.cli import main
+    from firefly_nexus.engine.doctor import local_mcp_check
     assert local_mcp_check() == {"local_mcp": "ok", "status": "OK"}
     assert main(["doctor", "--local-mcp"]) == 0
     assert json.loads(capsys.readouterr().out)["local_mcp"] == "ok"

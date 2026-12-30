@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from firefly_nexus.bridge import __version__, channel_scripts, demo
+from firefly_nexus.engine import __version__, channel_scripts, demo
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -39,7 +39,7 @@ def test_demo_module_round_trip():
 def test_demo_runs_with_one_command_from_checkout_and_module():
     for cmd in (
         [sys.executable, str(ROOT / "examples" / "offline_hmac_demo.py")],
-        [sys.executable, "-m", "firefly_nexus.bridge.demo"],
+        [sys.executable, "-m", "firefly_nexus.engine.demo"],
     ):
         proc = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, timeout=60)
         assert proc.returncode == 0, proc.stderr
@@ -85,8 +85,8 @@ def test_wheel_ships_channel_scripts_and_commands(tmp_path):
     wheel = next(dist.glob("firefly_nexus-*.whl"))
     names = zipfile.ZipFile(wheel).namelist()
     for name in channel_scripts.SCRIPTS:
-        assert f"firefly_nexus/bridge/_channel_scripts/{name}" in names, name
-    assert "firefly_nexus/bridge/demo.py" in names
+        assert f"firefly_nexus/engine/_channel_scripts/{name}" in names, name
+    assert "firefly_nexus/engine/demo.py" in names
 
     env_dir = tmp_path / "venv"
     venv.EnvBuilder(with_pip=True).create(env_dir)
@@ -121,7 +121,7 @@ def test_wheel_ships_channel_scripts_and_commands(tmp_path):
         )
         assert "usage: channel-call" in (call.stdout + call.stderr)
     run_demo = subprocess.run(
-        [str(bindir / "python"), "-m", "firefly_nexus.bridge.demo"],
+        [str(bindir / "python"), "-m", "firefly_nexus.engine.demo"],
         cwd=tmp_path,
         env=env,
         capture_output=True,
@@ -132,10 +132,10 @@ def test_wheel_ships_channel_scripts_and_commands(tmp_path):
 
 
 def test_doctor_environment_block_is_local_and_read_only(tmp_path):
-    from firefly_nexus.bridge.config import BridgeConfig
-    from firefly_nexus.bridge.doctor import doctor
+    from firefly_nexus.engine.config import NexusConfig
+    from firefly_nexus.engine.doctor import doctor
 
-    cfg = BridgeConfig(state_dir=str(tmp_path / "state"))
+    cfg = NexusConfig(state_dir=str(tmp_path / "state"))
     env = doctor(cfg)["environment"]
     assert env["python"]["supported"] is True
     assert env["python"]["requires"] == ">=3.11"

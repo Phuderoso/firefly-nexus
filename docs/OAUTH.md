@@ -44,7 +44,7 @@ refresh token (30 days, rotated on every use).
 
 --listen opens the authorize URL flow and catches the redirect on 127.0.0.1:8976. Tokens go to a
 0600 JSON file and are never printed; "firefly-nexus mailbox --token-file oauth.json ..."
-uses the access token from that file. The helpers are in firefly_nexus.bridge/oauth.py.
+uses the access token from that file. The helpers are in firefly_nexus.engine/oauth.py.
 
 ## Turning it off
 
@@ -53,7 +53,7 @@ the 401 header goes back to the plain realm.
 
 ## Tested
 
-python -m firefly_nexus.bridge.simulate --start runs the whole loop against a local wrangler dev
+python -m firefly_nexus.engine.simulate --start runs the whole loop against a local wrangler dev
 Worker: 401 discovery, RFC 9728, RFC 8414 (both well-known forms), DCR for the redirect URIs of
 Claude, ChatGPT, Cursor, VS Code, Claude Code, Gemini CLI and MCP Inspector, refused redirect
 URIs, missing PKCE, bad credential, approve, wrong verifier, code reuse, MCP with the access

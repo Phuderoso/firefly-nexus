@@ -12,7 +12,7 @@ import time
 import unittest
 from pathlib import Path
 
-from firefly_nexus.bridge.channel import (
+from firefly_nexus.engine.channel import (
     ChannelConfig,
     ChannelLedger,
     recover_reply_from_updates_jsonl,
@@ -20,9 +20,9 @@ from firefly_nexus.bridge.channel import (
     sync_late_replies,
     write_wake_artifacts,
 )
-from firefly_nexus.bridge.config import BridgeConfig, ConfigError, parse_toml_text
-from firefly_nexus.bridge.messages import utc_now
-from firefly_nexus.bridge.rpc import JsonRpcConnection
+from firefly_nexus.engine.config import NexusConfig, ConfigError, parse_toml_text
+from firefly_nexus.engine.messages import utc_now
+from firefly_nexus.engine.rpc import JsonRpcConnection
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -32,10 +32,10 @@ class Rc6CompatibilityAndFrameTests(unittest.TestCase):
         stamp = utc_now()
         self.assertTrue(stamp.endswith("+00:00") or stamp.endswith("Z"))
         parsed = parse_toml_text(
-            '[bridge]\nsocket_path = "~/.grok/test.sock" # comment\nlive_send = false\n'
+            '[nexus]\nsocket_path = "~/.grok/test.sock" # comment\nlive_send = false\n'
         )
-        self.assertEqual(parsed["bridge"]["socket_path"], "~/.grok/test.sock")
-        self.assertFalse(parsed["bridge"]["live_send"])
+        self.assertEqual(parsed["nexus"]["socket_path"], "~/.grok/test.sock")
+        self.assertFalse(parsed["nexus"]["live_send"])
 
     def test_rpc_default_fails_closed_at_128k_when_skip_disabled(self) -> None:
         conn = JsonRpcConnection(
@@ -63,11 +63,11 @@ class Rc6CompatibilityAndFrameTests(unittest.TestCase):
         self.assertTrue(received[0]["params"]["ok"])
 
     def test_config_frame_bounds(self) -> None:
-        cfg = BridgeConfig().validate(require_target=False)
+        cfg = NexusConfig().validate(require_target=False)
         self.assertEqual(cfg.max_frame_bytes, 8388608)
         self.assertTrue(cfg.skip_oversized_frames)
         with self.assertRaises(ConfigError):
-            BridgeConfig(max_frame_bytes=1024).validate(require_target=False)
+            NexusConfig(max_frame_bytes=1024).validate(require_target=False)
 
 
 class ChannelAndWakeTests(unittest.TestCase):
@@ -95,7 +95,7 @@ class ChannelAndWakeTests(unittest.TestCase):
                 [
                     sys.executable,
                     "-m",
-                    "firefly_nexus.bridge",
+                    "firefly_nexus.engine",
                     "channel",
                     "--mock",
                     "--message-id",
@@ -136,7 +136,7 @@ class ChannelAndWakeTests(unittest.TestCase):
             [
                 sys.executable,
                 "-m",
-                "firefly_nexus.bridge",
+                "firefly_nexus.engine",
                 "channel",
                 "--text",
                 "Nao deve enviar sem --live",
@@ -302,7 +302,7 @@ for raw in sys.stdin:
 
 class ChannelConfigLoaderTests(unittest.TestCase):
     def test_placeholders_are_generic(self) -> None:
-        from firefly_nexus.bridge.channel import (
+        from firefly_nexus.engine.channel import (
             DEFAULT_APPROVALS_LOG,
             DEFAULT_HOLD_PID_FILE,
             DEFAULT_LEDGER,
@@ -323,13 +323,13 @@ class ChannelConfigLoaderTests(unittest.TestCase):
         self.assertEqual(DEFAULT_UPDATES_JSONL, "")
 
     def test_load_from_toml_and_env_and_derive_updates(self) -> None:
-        from firefly_nexus.bridge.channel import derive_updates_jsonl, load_channel_config
-        from firefly_nexus.bridge.config import load_config
+        from firefly_nexus.engine.channel import derive_updates_jsonl, load_channel_config
+        from firefly_nexus.engine.config import load_config
 
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "config.toml"
             path.write_text(
-                "[bridge]\n"
+                "[nexus]\n"
                 'socket_path = "~/.grok/leader-example.sock"\n'
                 'session_id = "sess-example-0001"\n'
                 'session_cwd = "/tmp/example-workspace"\n'
@@ -361,8 +361,8 @@ class ChannelConfigLoaderTests(unittest.TestCase):
         from contextlib import redirect_stdout
         from io import StringIO
 
-        from firefly_nexus.bridge.channel import ChannelError, load_channel_config
-        from firefly_nexus.bridge.cli import main_channel
+        from firefly_nexus.engine.channel import ChannelError, load_channel_config
+        from firefly_nexus.engine.cli import main_channel
 
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "config.toml"
@@ -412,11 +412,11 @@ class UnifiedStockDaemonAndIpcTests(unittest.TestCase):
         import threading
         import warnings
 
-        from firefly_nexus.bridge.config import BridgeConfig
-        from firefly_nexus.bridge.daemon import Daemon
-        from firefly_nexus.bridge.envelope import generate_key_file
-        from firefly_nexus.bridge.ipc import IpcServer
-        from firefly_nexus.bridge.rpc import PendingCall
+        from firefly_nexus.engine.config import NexusConfig
+        from firefly_nexus.engine.daemon import Daemon
+        from firefly_nexus.engine.envelope import generate_key_file
+        from firefly_nexus.engine.ipc import IpcServer
+        from firefly_nexus.engine.rpc import PendingCall
 
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
@@ -427,7 +427,7 @@ class UnifiedStockDaemonAndIpcTests(unittest.TestCase):
 
             joint_dir = tmp_path / "wake-notes"
             state_dir = tmp_path / "state"
-            cfg = BridgeConfig(
+            cfg = NexusConfig(
                 socket_path=str(tmp_path / "leader-example.sock"),
                 session_id="sess-example-0001",
                 session_cwd=str(tmp_path),

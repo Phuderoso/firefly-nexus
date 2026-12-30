@@ -1,7 +1,7 @@
 """scripts/channel-keygen + scripts/channel-keygen-smoke (roteiro de keygen do canal).
 
 Offline. Toda chave é efêmera em tmp_path; nenhuma é commitada. Os testes conferem que o
-segredo nunca aparece em stdout/stderr e que o formato é o que firefly_nexus.bridge.speaker lê.
+segredo nunca aparece em stdout/stderr e que o formato é o que firefly_nexus.engine.speaker lê.
 """
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from firefly_nexus.bridge import speaker as sp
+from firefly_nexus.engine import speaker as sp
 
 ROOT = Path(__file__).resolve().parents[1]
 KEYGEN = ROOT / "scripts" / "channel-keygen"

@@ -8,14 +8,14 @@ import tomllib
 from pathlib import Path
 from typing import Any
 
-from firefly_nexus.bridge.discover import (
+from firefly_nexus.engine.discover import (
     ENTRY_NAME,
     HOSTS,
     apply,
     host_section,
     load_config_text,
 )
-from firefly_nexus.bridge.hello import hello
+from firefly_nexus.engine.hello import hello
 from firefly_nexus.wake.constants import DEFAULT_ROUND_TRIP_TIMEOUT_SEC
 from firefly_nexus.wake.detect import desktop_wake_allowed, detect
 from firefly_nexus.wake.launch import mcp_command, stable_executable

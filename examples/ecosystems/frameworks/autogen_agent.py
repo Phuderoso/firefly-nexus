@@ -9,7 +9,7 @@ from autogen_ext.tools.mcp import StreamableHttpServerParams, mcp_server_tools
 
 async def main():
     tools = await mcp_server_tools(StreamableHttpServerParams(
-        url="https://bridge.example.com/mcp",
+        url="https://nexus.example.com/mcp",
         headers={"Authorization": "Bearer " + os.environ["FIREFLY_TOKEN"]},
     ))
     agent = AssistantAgent("courier", OpenAIChatCompletionClient(model="gpt-4.1"), tools=tools,

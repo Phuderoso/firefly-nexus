@@ -12,9 +12,9 @@ from pathlib import Path
 
 import pytest
 
-from firefly_nexus.bridge import presence as pr
-from firefly_nexus.bridge import presence_nonces as pn
-from firefly_nexus.bridge import speaker as sp
+from firefly_nexus.engine import presence as pr
+from firefly_nexus.engine import presence_nonces as pn
+from firefly_nexus.engine import speaker as sp
 from tests.hmac_fixtures import SIG_TS, make_keyring, signed_body
 
 NOW = float(SIG_TS)

@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from firefly_nexus.bridge import canal_cursor as cc
+from firefly_nexus.engine import canal_cursor as cc
 
 ROOT = Path(__file__).resolve().parents[1]
 CALL = ROOT / "scripts" / "channel-call"

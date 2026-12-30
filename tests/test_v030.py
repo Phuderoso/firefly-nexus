@@ -9,15 +9,15 @@ from unittest.mock import patch
 
 import pytest
 
-from firefly_nexus.bridge.broker_store import BrokerStore, StoreError
-from firefly_nexus.bridge.config import BridgeConfig, ConfigError
-from firefly_nexus.bridge.daemon import Daemon, DaemonError
-from firefly_nexus.bridge.doctor import doctor
-from firefly_nexus.bridge.envelope import generate_key_file, load_key
-from firefly_nexus.bridge.ipc import Authenticator, IpcServer, ipc_call, signed_request
-from firefly_nexus.bridge.permissions import PermissionPolicy
-from firefly_nexus.bridge.privacy import safe
-from firefly_nexus.bridge.rpc import JsonRpcConnection, PendingCall
+from firefly_nexus.engine.broker_store import BrokerStore, StoreError
+from firefly_nexus.engine.config import NexusConfig, ConfigError
+from firefly_nexus.engine.daemon import Daemon, DaemonError
+from firefly_nexus.engine.doctor import doctor
+from firefly_nexus.engine.envelope import generate_key_file, load_key
+from firefly_nexus.engine.ipc import Authenticator, IpcServer, ipc_call, signed_request
+from firefly_nexus.engine.permissions import PermissionPolicy
+from firefly_nexus.engine.privacy import safe
+from firefly_nexus.engine.rpc import JsonRpcConnection, PendingCall
 
 
 class Peer:
@@ -82,7 +82,7 @@ def ready(s):
 
 @pytest.fixture
 def broker(tmp_path):
-    cfg = BridgeConfig(
+    cfg = NexusConfig(
         socket_path=str(tmp_path / "leader.sock"),
         session_id="sess-example-0001",
         live_send=True,
@@ -141,7 +141,7 @@ def permission(s, *, meta=None, rid="p-1", session=None):
 )
 def test_sender_cannot_impersonate_human_or_other_agent(sender, prefix):
     with pytest.raises(ConfigError):
-        BridgeConfig(sender=sender, prefix=prefix).validate(require_target=False)
+        NexusConfig(sender=sender, prefix=prefix).validate(require_target=False)
 
 
 @pytest.mark.parametrize(
@@ -401,7 +401,7 @@ def test_successful_claim_precedes_write_and_replay_never_reexecutes(broker):
 
 
 def test_restart_preserves_claim_veto_quota_and_closes_old_queue(tmp_path):
-    cfg = BridgeConfig(
+    cfg = NexusConfig(
         socket_path=str(tmp_path / "socket"),
         session_id="sess-example-0001",
         live_send=True,
@@ -444,7 +444,7 @@ def test_restart_preserves_claim_veto_quota_and_closes_old_queue(tmp_path):
 
 
 def test_queued_message_is_not_auto_rehydrated_after_restart(tmp_path):
-    cfg = BridgeConfig(
+    cfg = NexusConfig(
         socket_path=str(tmp_path / "socket"),
         session_id="sess-example-0001",
         live_send=True,
@@ -507,7 +507,7 @@ def test_three_clients_are_serialized_and_all_advance(broker):
 
 
 def test_target_binding_and_single_authority_even_other_state_dir(broker, tmp_path):
-    other = BridgeConfig(**{**vars(broker.cfg), "state_dir": str(tmp_path / "other")})
+    other = NexusConfig(**{**vars(broker.cfg), "state_dir": str(tmp_path / "other")})
     with pytest.raises(DaemonError, match="already_held"):
         Daemon(other)
     with pytest.raises(StoreError, match="target_mismatch"):
@@ -518,7 +518,7 @@ def test_old_receipts_require_migration_not_empty_new_ledger(tmp_path):
     state = tmp_path / "state"
     state.mkdir()
     (state / "receipts.jsonl").write_text('{"message_id":"old"}\n')
-    cfg = BridgeConfig(
+    cfg = NexusConfig(
         state_dir=str(state), session_id="sess-example-0001", socket_path="/tmp/example.sock"
     )
     with pytest.raises(DaemonError, match="migration"):
@@ -572,7 +572,7 @@ def test_real_local_ipc_roundtrip_and_owner_only_receipts(broker, tmp_path):
     server = IpcServer(broker.state_dir / "broker.sock", broker)
     server.start()
     try:
-        cfg = BridgeConfig(
+        cfg = NexusConfig(
             **{**vars(broker.cfg), "ipc_principal": "agent-b", "ipc_key_file": str(keys / "agent-b.key")}
         )
         result = ipc_call(cfg, "enqueue", {"message_id": "agent-b-1", "body": "hello"})
@@ -629,7 +629,7 @@ def test_redaction_on_all_audit_and_discard_paths(broker):
 
 
 def test_redactor_failure_never_returns_raw():
-    with patch("firefly_nexus.bridge.privacy.redact_text", side_effect=ValueError("regex failure")):
+    with patch("firefly_nexus.engine.privacy.redact_text", side_effect=ValueError("regex failure")):
         assert safe("do not leak me") == "[REDACTION_FAILED]"
         assert safe({"discard": "do not leak me"}) == {"discard": "[REDACTION_FAILED]"}
 
@@ -699,7 +699,7 @@ def test_doctor_never_contacts_grok_or_writes_files(broker):
 
 
 def test_rpc_frame_bound_fails_closed():
-    from firefly_nexus.bridge.rpc import MAX_RPC_FRAME
+    from firefly_nexus.engine.rpc import MAX_RPC_FRAME
 
     conn = JsonRpcConnection(io.BytesIO(b"x" * 131073 + b"\n"), io.BytesIO(), max_frame=131072)
     conn._read_loop()
@@ -731,7 +731,7 @@ def test_control_sequence_and_veto_are_atomic_and_durable(tmp_path):
 
 
 def test_orphan_terminal_needs_exact_durable_proof_after_restart(tmp_path):
-    cfg = BridgeConfig(
+    cfg = NexusConfig(
         socket_path=str(tmp_path / "socket"),
         session_id="sess-example-0001",
         state_dir=str(tmp_path / "state"),
@@ -805,10 +805,10 @@ def test_human_optin_does_not_turn_recipient_no_into_yes(broker):
 
 
 def test_doctor_cli_and_ipc_client_error_are_safe(tmp_path, capsys):
-    from firefly_nexus.bridge.cli import main
+    from firefly_nexus.engine.cli import main
 
     cfg = tmp_path / "cfg.toml"
-    cfg.write_text(f'[bridge]\nstate_dir="{tmp_path / "state"}"\n')
+    cfg.write_text(f'[nexus]\nstate_dir="{tmp_path / "state"}"\n')
     assert main(["doctor", "--config", str(cfg)]) == 0
     assert json.loads(capsys.readouterr().out)["mode"] == "read_only_local_snapshot"
     assert main(["enqueue", "--config", str(cfg), "--text", "example"]) == 2
@@ -816,16 +816,16 @@ def test_doctor_cli_and_ipc_client_error_are_safe(tmp_path, capsys):
 
 
 def test_allow_all_config_prints_loud_warning(capsys):
-    from firefly_nexus.bridge.daemon import AcpSession
+    from firefly_nexus.engine.daemon import AcpSession
 
     with pytest.warns(RuntimeWarning):
-        AcpSession(BridgeConfig(agent_a_permission_mode="allow_all_own_turns"))
+        AcpSession(NexusConfig(agent_a_permission_mode="allow_all_own_turns"))
     assert "!!! DANGER" in capsys.readouterr().err
 
 
 def _authority_worker(values, results):
     try:
-        d = Daemon(BridgeConfig(**values))
+        d = Daemon(NexusConfig(**values))
     except DaemonError as exc:
         results.put(str(exc))
     else:
@@ -847,7 +847,7 @@ def test_target_authority_is_exclusive_across_processes(broker):
 
 
 def test_crash_after_claim_before_write_still_consumes_id(broker):
-    from firefly_nexus.bridge.rpc import ConnectionClosed
+    from firefly_nexus.engine.rpc import ConnectionClosed
 
     enqueue(broker)
     with patch.object(

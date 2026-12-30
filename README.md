@@ -184,7 +184,7 @@ from firefly_nexus import registry
 for name, svc in registry.discover().items():
     print(name, svc.distribution, svc.version)
 
-registry.get("bridge").load()(["doctor", "--local-mcp"])
+registry.get("nexus").load()(["doctor", "--local-mcp"])
 ```
 
 See docs/RESILIENCE_INVARIANTS.md for the resilience contract.

@@ -25,9 +25,10 @@ from firefly_nexus import __version__, autostart, registry, resilience
 PROG = "firefly-nexus"
 HOMEPAGE = "https://firefly-nexus.limeprime.online"
 INSTALL_HINT = "pipx install firefly-nexus   (or: uv tool install firefly-nexus; or a venv: python -m venv .venv)"
-# Shortcuts for the primary built-in service: firefly-nexus <cmd> == firefly-nexus bridge <cmd>.
-# doctor stays a bridge shortcut when given bridge flags (e.g. --local-mcp, --config PATH).
-BRIDGE_SHORTCUTS = ("discover", "doctor", "mcp")
+# Shortcuts for the primary built-in service: firefly-nexus <cmd> == firefly-nexus nexus <cmd>.
+# doctor stays an engine shortcut when given engine flags (e.g. --local-mcp, --config PATH).
+# `bridge` is a deprecated service-name alias kept so 0.4.0 autostart files keep working.
+ENGINE_SHORTCUTS = ("discover", "doctor", "mcp")
 HUB_COMMANDS = ("services", "doctor", "recover", "autostart", "wake")
 DOCTOR_HUB_FLAGS = ("--json", "--check-url", "--timeout", "--state-dir", "--port", "-h", "--help")
 
@@ -45,7 +46,7 @@ def _usage(services: dict[str, registry.Service]) -> str:
         "commands:",
         "  services [--json]     list installed services (entry point group firefly_nexus.services)",
         "  doctor [--json] [--check-url URL] [--timeout S] [--state-dir DIR] [--port N]",
-        "                        read-only health check of the hub, bridge, plugins, state, ports, network",
+        "                        read-only health check of the hub, Nexus engine, plugins, state, ports, network",
         "  recover [--state-dir DIR] [--apply] [--json]",
         "                        find stale locks / corrupt JSON (dry-run; --apply fixes safely)",
         "  autostart [status|render] [--platform macos|linux|windows] [--output FILE] [--apply]",
@@ -53,8 +54,8 @@ def _usage(services: dict[str, registry.Service]) -> str:
         "  wake detect|setup|doctor|status|restore|serve [--json]",
         "                        wake adapters for AI clients (JSON output for Connect)",
         "  send|who|inbox|serve|...  engine commands, e.g. firefly-nexus send <name> <message>",
-        "  <service> [args...]   run an installed service, e.g. firefly-nexus bridge doctor",
-        "  discover|mcp          shortcuts for the bridge service (doctor too, with bridge flags)",
+        "  <service> [args...]   run an installed service, e.g. firefly-nexus nexus doctor",
+        "  discover|mcp          shortcuts for the Nexus engine (doctor too, with engine flags)",
         "",
         "firefly-nexus is the main command; nexus is an optional shortcut for the same CLI.",
         "",
@@ -80,7 +81,7 @@ def _services_cmd(args: list[str]) -> int:
         return 2
     disc = registry.discover_safe()
     services = disc.services
-    warnings = [w for w in (registry.bridge_version_warning(s) for s in services.values()) if w]
+    warnings = [w for w in (registry.engine_version_warning(s) for s in services.values()) if w]
     if "--json" in args:
         data: dict[str, Any] = {"nexus": __version__, "group": registry.GROUP,
                                 "services": [s.to_dict() for s in services.values()]}
@@ -181,8 +182,8 @@ def _environment_check() -> dict[str, Any]:
             **{k: v for k, v in pep.items() if k != "in_venv"}, "notes": notes}
 
 
-def _bridge_check(services: dict[str, registry.Service]) -> dict[str, Any]:
-    svc = services.get("bridge")
+def _engine_check(services: dict[str, registry.Service]) -> dict[str, Any]:
+    svc = services.get(registry.ENGINE_SERVICE)
     builtin = svc is not None and svc.distribution == "firefly-nexus"
     version = svc.version if svc else None
     compat_version = None
@@ -195,29 +196,29 @@ def _bridge_check(services: dict[str, registry.Service]) -> dict[str, Any]:
     if version is None:
         version = compat_version
     info: dict[str, Any] = {"installed": version is not None, "version": version,
-                            "minimum": registry.MIN_BRIDGE_VERSION, "entry_point": svc is not None,
+                            "minimum": registry.MIN_ENGINE_VERSION, "entry_point": svc is not None,
                             "builtin": builtin, "compat_package": compat_version}
     if builtin:
         info.update(status="ok", detail=f"Nexus engine built into firefly-nexus {version}")
     elif version is None:
-        info.update(status="error", detail="the bridge service is not installed",
+        info.update(status="error", detail="the Nexus engine is not installed",
                     hint=f"install with: {INSTALL_HINT}")
-    elif not registry.version_at_least(version, registry.MIN_BRIDGE_VERSION):
-        info.update(status="warn", detail=f"firefly-nexus {version} is older than {registry.MIN_BRIDGE_VERSION}; "
+    elif not registry.version_at_least(version, registry.MIN_ENGINE_VERSION):
+        info.update(status="warn", detail=f"firefly-nexus {version} is older than {registry.MIN_ENGINE_VERSION}; "
                     "watch/join/HMAC expected by firefly-nexus 0.2.1 may be missing; upgrade firefly-nexus")
     else:
-        info.update(status="ok", detail=f"firefly-nexus {version} >= {registry.MIN_BRIDGE_VERSION}")
+        info.update(status="ok", detail=f"firefly-nexus {version} >= {registry.MIN_ENGINE_VERSION}")
     if version is not None and svc is None:
         info["status"] = "warn" if info["status"] == "ok" else info["status"]
-        info["detail"] += "; entry point 'bridge' in firefly_nexus.services not found"
+        info["detail"] += "; entry point 'nexus' in firefly_nexus.services not found"
     # Path A = local MCP over stdio, must work offline: import check only, no process, no network.
     if version is None:
         info["path_a_stdio"] = "unavailable"
     else:
         try:
-            importlib.import_module("firefly_nexus.bridge" if builtin else "firefly_nexus.bridge")
+            importlib.import_module("firefly_nexus.engine")
             try:
-                importlib.import_module("firefly_nexus.bridge.local_mcp" if builtin else "firefly_nexus.bridge.local_mcp")
+                importlib.import_module("firefly_nexus.engine.local_mcp")
             except ModuleNotFoundError:
                 pass
             info["path_a_stdio"] = "ok"
@@ -239,7 +240,7 @@ def _plugins_check(disc: registry.Discovery) -> dict[str, Any]:
             item["load"] = "error"
             item["error"] = f"{type(e).__name__}: {e}"
             broken = True
-        warn = registry.bridge_version_warning(svc)
+        warn = registry.engine_version_warning(svc)
         if warn:
             item["version_warning"] = warn
         items.append(item)
@@ -384,7 +385,8 @@ def run_doctor(state_dirs: list[Path] | None = None, ports: list[int] | None = N
     checks: dict[str, Any] = {}
     checks["environment"] = _environment_check()
     disc = registry.discover_safe()
-    checks["bridge"] = _bridge_check(disc.services)
+    checks["nexus"] = _engine_check(disc.services)
+    checks["bridge"] = checks["nexus"]  # deprecated alias for one minor release
     checks["plugins"] = _plugins_check(disc)
     dirs = state_dirs if state_dirs else [resilience.default_state_dir()]
     checks["state"] = [_state_check(d) for d in dirs]
@@ -402,7 +404,7 @@ def run_doctor(state_dirs: list[Path] | None = None, ports: list[int] | None = N
     env_status = checks["environment"]["status"]
     if checks["environment"].get("informational_only"):
         env_status = "ok"  # warn shown to the user, but not a failure
-    statuses = [env_status] + [checks[k]["status"] for k in ("bridge", "plugins", "network")]
+    statuses = [env_status] + [checks[k]["status"] for k in ("nexus", "plugins", "network")]
     statuses += [s["status"] for s in checks["state"]] + [p["status"] for p in checks["ports"]]
     problems = any(s in ("warn", "error") for s in statuses)
     code = registry.EXIT_PLUGIN_ERROR if checks["plugins"]["status"] == "error" else (EXIT_PROBLEMS if problems else 0)
@@ -422,14 +424,14 @@ def _format_doctor(rep: dict[str, Any]) -> str:
         lines.append(f"       - info: {n}")
     if env["notes"] or env.get("informational"):
         lines.append(f"       - recommended install: {env.get('recommended_install')}")
-    b = c["bridge"]
+    b = c["nexus"]
     lines.append(f"[{b['status']}] messaging service: {b['detail']}; local stdio connector (offline): {b['path_a_stdio']}")
     p = c["plugins"]
     lines.append(f"[{p['status']}] plugins ({p['group']}): {len(p['services'])} found")
     for s in p["services"]:
         extra = f" ({s['error']})" if s.get("error") else ""
         warn = f" [warn: {s['version_warning']}]" if s.get("version_warning") else ""
-        shown = "nexus" if s["name"] == "bridge" else s["name"]
+        shown = s["name"]
         lines.append(f"       - {shown}: {s['distribution'] or '?'} {s['version'] or '?'} "
                      f"load={s['load']}{extra}{warn}")
     for e in p["errors"]:
@@ -492,8 +494,8 @@ def _doctor_cmd(args: list[str]) -> int:
 DOCTOR_VALUE_FLAGS = ("--check-url", "--timeout", "--state-dir", "--port")
 
 
-def _doctor_is_bridge(rest: list[str]) -> bool:
-    """Bridge doctor when any flag is not a hub doctor flag (keeps 0.1.0 shortcut, e.g. --local-mcp)."""
+def _doctor_is_engine(rest: list[str]) -> bool:
+    """Engine doctor when any flag is not a hub doctor flag (keeps 0.1.0 shortcut, e.g. --local-mcp)."""
     i = 0
     while i < len(rest):
         a = rest[i]
@@ -658,14 +660,14 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
 
-def _bridge_commands() -> frozenset[str]:
+def _engine_commands() -> frozenset[str]:
     """Subcommands of the built-in engine (send, who, inbox, serve, ...), read from its parser."""
     try:
         import argparse
         import contextlib
         import io
 
-        from firefly_nexus.bridge import cli as bridge_cli
+        from firefly_nexus.engine import cli as engine_cli
 
         captured: list[argparse.ArgumentParser] = []
         original = argparse.ArgumentParser.parse_args
@@ -677,7 +679,7 @@ def _bridge_commands() -> frozenset[str]:
         argparse.ArgumentParser.parse_args = grab  # type: ignore[method-assign]
         try:
             with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
-                bridge_cli.main(["--help"])
+                engine_cli.main(["--help"])
         except _StopParsing:
             pass
         finally:
@@ -714,19 +716,24 @@ def _main(args: list[str]) -> int:
         from firefly_nexus.wake.cli import main as wake_main
 
         return wake_main(rest)
-    if head == "doctor" and not _doctor_is_bridge(rest):
+    if head == "doctor" and not _doctor_is_engine(rest):
         return _doctor_cmd(rest)
     services = registry.discover()
-    svc = services.get(head.lower()) if not head.startswith("-") else None
+    key = head.lower() if not head.startswith("-") else ""
+    svc = services.get(key) if key else None
+    if svc is None and key == registry.DEPRECATED_ENGINE_SERVICE:
+        svc = services.get(registry.ENGINE_SERVICE)
+        if svc is not None:
+            print(f"{PROG}: 'bridge' is deprecated; use '{PROG} nexus' or '{PROG} <command>'", file=sys.stderr)
     if svc is not None:
         return _dispatch(svc, rest)
-    bridge = services.get("bridge")
-    if head in BRIDGE_SHORTCUTS or (bridge is not None and not head.startswith("-")
-                                    and head in _bridge_commands()):
-        if bridge is None:
-            print(f"{PROG}: '{head}' needs the bridge service (pipx install firefly-nexus)", file=sys.stderr)
+    engine = services.get(registry.ENGINE_SERVICE)
+    if head in ENGINE_SHORTCUTS or (engine is not None and not head.startswith("-")
+                                    and head in _engine_commands()):
+        if engine is None:
+            print(f"{PROG}: '{head}' needs the Nexus engine (pipx install firefly-nexus)", file=sys.stderr)
             return 2
-        return _dispatch(bridge, args)
+        return _dispatch(engine, args)
     print(f"{PROG}: unknown command or service {head!r}. Try '{PROG} services'.", file=sys.stderr)
     return 2
 

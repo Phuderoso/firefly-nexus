@@ -39,7 +39,7 @@ def test_restore_keeps_later_config_edits_and_permissions(tmp_path, monkeypatch)
     assert "other-tool-edited" in kept
     assert "keep this comment" in kept
     assert stat.S_IMODE(config.stat().st_mode) == 0o640
-    from firefly_nexus.bridge.discover import load_config_text
+    from firefly_nexus.engine.discover import load_config_text
 
     data, _ = load_config_text(kept)
     assert "nexus" not in data["mcpServers"]

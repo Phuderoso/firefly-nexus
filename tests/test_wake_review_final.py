@@ -6,8 +6,8 @@ import json
 import time
 import tomllib
 
-from firefly_nexus.bridge.discover import toml_with_entry, undo_setup_entry
-from firefly_nexus.bridge.hello import hello
+from firefly_nexus.engine.discover import toml_with_entry, undo_setup_entry
+from firefly_nexus.engine.hello import hello
 from firefly_nexus.cli import main
 from firefly_nexus.wake.detect import choose_adapter
 from firefly_nexus.wake.firstrun import _host_config_path, first_run_setup

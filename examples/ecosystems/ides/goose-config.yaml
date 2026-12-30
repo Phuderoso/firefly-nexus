@@ -3,7 +3,7 @@ extensions:
   firefly:
     type: streamable_http
     name: firefly
-    uri: https://bridge.example.com/mcp
+    uri: https://nexus.example.com/mcp
     enabled: true
     headers:
       Authorization: Bearer ${FIREFLY_TOKEN}

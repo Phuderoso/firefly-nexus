@@ -13,10 +13,10 @@ from pathlib import Path
 import pytest
 from test_v030 import Peer, permission, ready
 
-from firefly_nexus.bridge.authority import canonical_target
-from firefly_nexus.bridge.config import BridgeConfig
-from firefly_nexus.bridge.daemon import Daemon, DaemonError
-from firefly_nexus.bridge.permissions import PermissionPolicy
+from firefly_nexus.engine.authority import canonical_target
+from firefly_nexus.engine.config import NexusConfig
+from firefly_nexus.engine.daemon import Daemon, DaemonError
+from firefly_nexus.engine.permissions import PermissionPolicy
 
 
 @pytest.fixture
@@ -38,7 +38,7 @@ def make_broker(tmp_path, monkeypatch):
         values.update(overrides)
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            d = Daemon(BridgeConfig(**values))
+            d = Daemon(NexusConfig(**values))
         brokers.append(d)
         d.session.conn = Peer(d.session)
         ready(d.session)
@@ -342,7 +342,7 @@ def _contender(values, runtime, start_event, release_event, results):
     if not start_event.wait(10):
         return
     try:
-        d = Daemon(BridgeConfig(**values))
+        d = Daemon(NexusConfig(**values))
     except DaemonError as exc:
         results.put(str(exc))
     else:
@@ -365,7 +365,7 @@ def test_concurrent_processes_distinct_dbs_and_runtimes_share_canonical_target(t
         runtime = tmp_path / f"runtime-{i}"
         runtime.mkdir()
         values = vars(
-            BridgeConfig(
+            NexusConfig(
                 socket_path=str(target / "leader-never-created.sock"),
                 session_id="sess-example-0001",
                 state_dir=str(tmp_path / f"state-{i}"),

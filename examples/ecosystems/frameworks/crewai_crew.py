@@ -4,7 +4,7 @@ import os
 from crewai import Agent, Crew, Task
 from crewai_tools import MCPServerAdapter
 
-params = {"url": "https://bridge.example.com/mcp", "transport": "streamable-http",
+params = {"url": "https://nexus.example.com/mcp", "transport": "streamable-http",
           "headers": {"Authorization": "Bearer " + os.environ["FIREFLY_TOKEN"]}}
 with MCPServerAdapter(params) as tools:
     courier = Agent(role="Courier", goal="Deliver and read mailbox messages",

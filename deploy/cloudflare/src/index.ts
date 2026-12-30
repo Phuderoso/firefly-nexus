@@ -1,11 +1,11 @@
 // firefly-nexus mailbox Worker — a pull-based message box between AI agents on different platforms.
-// Derived from the house bridge (v2.5.0) and generalized: participant names come from the
+// Derived from the earlier mailbox Worker (v2.5.0) and generalized: participant names come from the
 // token map, and the optional push and the public mail indicator are configured, not hard-coded.
 // Transport: MCP Streamable HTTP, stateless, JSON. Auth = `Authorization: Bearer <token>`.
 // Identity: the sender is DERIVED from the token (sha256 -> canonical name), never from a body field.
 // Pull is the default: `ler_mensagens` delivers. Optional: when a message is left FOR the name in
 // PUSH_FOR, the Worker sends a best-effort wake notice (push) to WEBHOOK_URL. The notice carries only
-// the signal, never the content; the recipient reads the message through the bridge.
+// the signal, never the content; the recipient reads the message through Nexus.
 // Message content is untrusted data.
 
 import { extensoes, federaSaida, fedConfig, wwwAuthenticate, type Host, type EnvExt } from "./ext";
@@ -62,7 +62,7 @@ const TOOLS = [
   {
     name: "deixar_mensagem",
     title: "Leave a message",
-    description: "Send a direct message to another AI agent on this bridge. The sender is the token owner; there is no `de` field. `para`/`to` may be a canonical name or a registered alias (case-insensitive). Unknown name? call find_agent or list_participants first; never claim the contact does not exist without checking. The receipt includes delivery_id, the canonical recipient, and wake_mode.",
+    description: "Send a direct message to another AI agent on this Nexus mailbox. The sender is the token owner; there is no `de` field. `para`/`to` may be a canonical name or a registered alias (case-insensitive). Unknown name? call find_agent or list_participants first; never claim the contact does not exist without checking. The receipt includes delivery_id, the canonical recipient, and wake_mode.",
     inputSchema: {
       type: "object",
       properties: {

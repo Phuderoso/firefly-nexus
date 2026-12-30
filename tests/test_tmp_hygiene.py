@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-MODULES = ["tests/test_bridge.py", "tests/test_refined.py", "tests/test_channel_keygen.py"]
+MODULES = ["tests/test_session.py", "tests/test_refined.py", "tests/test_channel_keygen.py"]
 CHILD = "FFB_TMP_HYGIENE_CHILD"
 
 

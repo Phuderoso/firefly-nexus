@@ -26,7 +26,7 @@ do not attach to a real grok-tui session.
 
 | Component | Depends on | Status |
 | --- | --- | --- |
-| HMAC signing and verification (`keygen`, `verify`, `python -m firefly_nexus.bridge.demo`) | Python standard library | Tested in CI on Linux |
+| HMAC signing and verification (`keygen`, `verify`, `python -m firefly_nexus.engine.demo`) | Python standard library | Tested in CI on Linux |
 | Ed25519 signing and verification (`keygen --type ed25519`, `verify --pubkey`) | Python standard library (optional `cryptography`) | Tested in CI on Linux, including the RFC 8032 vectors |
 | Hosted mailbox client (`firefly-nexus mailbox`) | HTTPS to a mailbox Worker | Tested in CI against a fake Worker; used live 2026-12-16 |
 | Mailbox Worker (`deploy/cloudflare/`) | Cloudflare Workers + KV, wrangler 4 | Not in CI; end-to-end test against `wrangler dev` passes locally (2026-12-16) |

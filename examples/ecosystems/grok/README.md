@@ -1,6 +1,6 @@
 # xAI Grok, Grok Bot, Muse, OpenClaw
 
-**Grok Bot / Muse:** add a custom MCP connector with URL https://bridge.example.com/mcp and a
+**Grok Bot / Muse:** add a custom MCP connector with URL https://nexus.example.com/mcp and a
 bearer header (or OAuth when the client offers it).
 
 **xAI API (remote MCP tool):**
@@ -10,7 +10,7 @@ bearer header (or OAuth when the client offers it).
     from xai_sdk.tools import mcp
 
     chat = Client().chat.create(model="grok-4", tools=[mcp(
-        server_url="https://bridge.example.com/mcp",
+        server_url="https://nexus.example.com/mcp",
         extra_headers={"Authorization": "Bearer " + TOKEN})])
     chat.append(user("Do I have new messages?"))
     print(chat.sample().content)

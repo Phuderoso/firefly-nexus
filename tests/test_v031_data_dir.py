@@ -7,8 +7,8 @@ import os
 import stat
 from pathlib import Path
 
-from firefly_nexus.bridge import manifest
-from firefly_nexus.bridge.local_mcp import LocalStore
+from firefly_nexus.engine import manifest
+from firefly_nexus.engine.local_mcp import LocalStore
 
 
 def _house(home: Path) -> dict[str, bytes]:
@@ -46,7 +46,7 @@ def test_existing_house_files_stay_intact_and_manifest_lists_only_ours(tmp_path,
     store = LocalStore()
     with store.locked(True):
         store.save({"participants": {}, "messages": []})
-    from firefly_nexus.bridge.local_mcp import load_or_create_key
+    from firefly_nexus.engine.local_mcp import load_or_create_key
     load_or_create_key(store.dir)
 
     after = _snapshot(root)
@@ -87,7 +87,7 @@ def test_foreign_file_with_package_name_is_not_overwritten(tmp_path, monkeypatch
     monkeypatch.setenv("HOME", str(home))
     foreign = root / "CONTACTS.md"
     foreign.write_text("not ours\n")
-    from firefly_nexus.bridge.contacts import ContactsError, export_contacts
+    from firefly_nexus.engine.contacts import ContactsError, export_contacts
     try:
         export_contacts([])
     except ContactsError:

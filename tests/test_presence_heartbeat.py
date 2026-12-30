@@ -17,9 +17,9 @@ from unittest import mock
 
 import pytest
 
-from firefly_nexus.bridge import presence as pr
-from firefly_nexus.bridge import presence_heartbeat as hb
-from firefly_nexus.bridge import speaker as sp
+from firefly_nexus.engine import presence as pr
+from firefly_nexus.engine import presence_heartbeat as hb
+from firefly_nexus.engine import speaker as sp
 
 ROOT = Path(__file__).resolve().parents[1]
 NOW = 1_763_130_000.0
@@ -191,7 +191,7 @@ def test_cli_uses_injected_clock(tmp_path: Path) -> None:
 
 
 def test_writer_has_no_loop_process_or_tui() -> None:
-    body = (ROOT / "src" / "firefly_nexus" / "bridge" / "presence_heartbeat.py").read_text(encoding="utf-8").split('"""', 2)[2]
+    body = (ROOT / "src" / "firefly_nexus" / "engine" / "presence_heartbeat.py").read_text(encoding="utf-8").split('"""', 2)[2]
     for bad in ("while ", "subprocess", "socket", "tmux", "launchctl", "sleep(", "Popen", "os.kill", "thread"):
         assert bad not in body, bad
 

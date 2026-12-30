@@ -10,12 +10,12 @@ from pathlib import Path
 
 import pytest
 
-from firefly_nexus.bridge import __version__
-from firefly_nexus.bridge.cli import main
-from firefly_nexus.bridge.contacts import export_contacts, snippet_text
-from firefly_nexus.bridge.directory import closest_handles, normalize_handle, resolve_recipient
-from firefly_nexus.bridge.hello import hello
-from firefly_nexus.bridge.local_mcp import LocalMCP
+from firefly_nexus.engine import __version__
+from firefly_nexus.engine.cli import main
+from firefly_nexus.engine.contacts import export_contacts, snippet_text
+from firefly_nexus.engine.directory import closest_handles, normalize_handle, resolve_recipient
+from firefly_nexus.engine.hello import hello
+from firefly_nexus.engine.local_mcp import LocalMCP
 
 TOKEN = "T" * 43
 

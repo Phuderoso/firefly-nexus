@@ -101,7 +101,7 @@ ferramentas em [docs/MAILBOX.md](docs/MAILBOX.md).
 Sem rede e sem configuração, assine uma mensagem e verifique a assinatura:
 
 ```bash
-python -m firefly_nexus.bridge.demo
+python -m firefly_nexus.engine.demo
 ```
 
 Imprime JSON com `"ok": true`. A demo rejeita replay, mensagem adulterada,

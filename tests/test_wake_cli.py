@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 
-from firefly_nexus.bridge.hello import hello
+from firefly_nexus.engine.hello import hello
 from firefly_nexus.cli import main
 from firefly_nexus.wake.constants import FIXED_NUDGE
 from firefly_nexus.wake.crypto import sign, verify
@@ -58,7 +58,7 @@ def test_setup_lists_every_participant(tmp_path, monkeypatch, capsys):
 def test_webhook_url_blocks_metadata():
     import pytest
 
-    from firefly_nexus.bridge.webhook import WebhookUrlError, validate_webhook_url
+    from firefly_nexus.engine.webhook import WebhookUrlError, validate_webhook_url
 
     with pytest.raises(WebhookUrlError):
         validate_webhook_url("https://169.254.169.254/latest")

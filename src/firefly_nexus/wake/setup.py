@@ -10,9 +10,9 @@ import time
 from pathlib import Path
 from typing import Any
 
-from firefly_nexus.bridge.discover import undo_setup_entry
-from firefly_nexus.bridge.hello import hello
-from firefly_nexus.bridge.local_mcp import LocalMCP
+from firefly_nexus.engine.discover import undo_setup_entry
+from firefly_nexus.engine.hello import hello
+from firefly_nexus.engine.local_mcp import LocalMCP
 from firefly_nexus.wake.constants import (
     DEFAULT_ROUND_TRIP_TIMEOUT_SEC,
     PING_INSTRUCTION,

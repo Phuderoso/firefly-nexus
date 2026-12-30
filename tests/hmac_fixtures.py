@@ -9,7 +9,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from pathlib import Path
 
-from firefly_nexus.bridge import speaker as sp
+from firefly_nexus.engine import speaker as sp
 
 # Same epoch the presence tests use (2025-11-14T15:40:00Z).
 SIG_TS = 1_763_130_000

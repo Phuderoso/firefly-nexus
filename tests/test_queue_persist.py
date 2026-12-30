@@ -12,12 +12,12 @@ from unittest import mock
 
 import pytest
 
-from firefly_nexus.bridge import queue as q
-from firefly_nexus.bridge.config import BridgeConfig
-from firefly_nexus.bridge.daemon import AcpSession, Daemon
-from firefly_nexus.bridge.envelope import generate_key_file, load_key, verify_text
-from firefly_nexus.bridge.queue import Outbox
-from firefly_nexus.bridge.queue_store import (
+from firefly_nexus.engine import queue as q
+from firefly_nexus.engine.config import NexusConfig
+from firefly_nexus.engine.daemon import AcpSession, Daemon
+from firefly_nexus.engine.envelope import generate_key_file, load_key, verify_text
+from firefly_nexus.engine.queue import Outbox
+from firefly_nexus.engine.queue_store import (
     QUEUE_STATE_VERSION,
     QueueStore,
     is_state_tmp,
@@ -505,7 +505,7 @@ def test_restart_after_busy_resigns_with_session_build_outbound(tmp_path: Path) 
     """End-to-end: defer on busy, reboot, runner gets a non-empty HMAC-valid prompt."""
     key_path = tmp_path / "hmac.key"
     generate_key_file(key_path)
-    cfg = BridgeConfig(
+    cfg = NexusConfig(
         socket_path=str(tmp_path / "x.sock"),
         session_id="sess-example-0001",
         auth_mode="hmac",
@@ -551,7 +551,7 @@ def test_restart_after_busy_resigns_with_session_build_outbound(tmp_path: Path) 
 def test_daemon_wires_sign_outbound_to_session_build_outbound(tmp_path: Path) -> None:
     key_path = tmp_path / "hmac.key"
     generate_key_file(key_path)
-    cfg = BridgeConfig(
+    cfg = NexusConfig(
         socket_path=str(tmp_path / "x.sock"),
         session_id="sess-example-0001",
         auth_mode="hmac",

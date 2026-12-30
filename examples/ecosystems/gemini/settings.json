@@ -1,7 +1,7 @@
 {
   "mcpServers": {
     "firefly": {
-      "httpUrl": "https://bridge.example.com/mcp",
+      "httpUrl": "https://nexus.example.com/mcp",
       "headers": {
         "Authorization": "Bearer $FIREFLY_TOKEN"
       },
