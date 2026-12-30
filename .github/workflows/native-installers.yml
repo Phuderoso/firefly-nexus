@@ -15,8 +15,8 @@ jobs:
   windows:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Build Windows executable with embedded Python
@@ -36,7 +36,7 @@ jobs:
         run: |
           cd dist/out
           sha256sum FireflyNexus-windows-x64.exe > SHA256SUMS-windows.txt
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: firefly-nexus-windows
           path: dist/out/
@@ -44,8 +44,8 @@ jobs:
   macos:
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Build macOS app and dmg with embedded Python
@@ -82,7 +82,7 @@ jobs:
         run: |
           cd dist/out
           shasum -a 256 FireflyNexus-macos-arm64.dmg FireflyNexus-macos-arm64.app.zip > SHA256SUMS-macos.txt
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: firefly-nexus-macos
           path: dist/out/
@@ -90,8 +90,8 @@ jobs:
   linux:
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Build Linux AppImage with embedded Python
@@ -173,7 +173,7 @@ jobs:
         run: |
           cd dist/out
           sha256sum FireflyNexus-linux-x86_64.AppImage > SHA256SUMS-linux.txt
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: firefly-nexus-linux
           path: dist/out/
@@ -185,7 +185,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: artifacts
       - name: Attach installers and checksums to the release
