@@ -7,12 +7,12 @@ This module is retained for backward compatibility with ``Bridge`` and ``prepare
 
 from __future__ import annotations
 
-import fcntl
 import json
 import os
 from contextlib import contextmanager
 from pathlib import Path
 
+from firefly_nexus.bridge.filelock import LOCK_EX, LOCK_UN, flock
 from firefly_nexus.bridge.messages import AlreadySettled, ConflictingMessage, Receipt
 
 
@@ -153,10 +153,10 @@ class Ledger:
         self.lock_path.touch(exist_ok=True)
         handle = self.lock_path.open("a+")
         try:
-            fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+            flock(handle.fileno(), LOCK_EX)
             yield
         finally:
-            fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+            flock(handle.fileno(), LOCK_UN)
             handle.close()
 
 

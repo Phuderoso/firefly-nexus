@@ -9,6 +9,8 @@ import tempfile
 from contextlib import contextmanager
 from pathlib import Path
 
+from firefly_nexus.bridge.filelock import LOCK_EX, LOCK_SH, flock
+
 MAX_LEDGER_BYTES = 1 << 20  # ~1 MiB; rows live <= ~1200 s, so a bigger file is not ours
 
 
@@ -125,8 +127,6 @@ def nonce_transaction(path: str | Path | None, now: float, *, write: bool = True
     forgotten stays refused after a backward clock step. Deleting the ledger resets it.
     Ledger problems raise ``NonceStoreError``; errors from the caller's block pass through.
     """
-    import fcntl
-
     if not math.isfinite(now):
         raise NonceStoreError("invalid_receive_time")
     path = Path(path).expanduser() if path is not None else default_nonce_path()
@@ -142,7 +142,7 @@ def nonce_transaction(path: str | Path | None, now: float, *, write: bool = True
             except FileNotFoundError:
                 lock = None  # read-only and nothing was ever claimed here
             if lock is not None:
-                fcntl.flock(lock, fcntl.LOCK_EX if write else fcntl.LOCK_SH)
+                flock(lock, LOCK_EX if write else LOCK_SH)
             loaded, watermark = _load(path)
         else:
             loaded, watermark = {}, -math.inf

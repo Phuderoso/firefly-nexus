@@ -111,9 +111,9 @@ def dead_pid() -> int:
 
 
 def test_version_parity_020():
-    assert firefly_nexus.__version__ == "0.3.4"
+    assert firefly_nexus.__version__ == "0.4.0"
     proj = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
-    assert proj["version"] == "0.3.4"
+    assert proj["version"] == "0.4.0"
     assert proj["dependencies"] == []  # 0.3.1 ships the engine itself
     assert proj["optional-dependencies"]["bridge"] == []
     assert proj["optional-dependencies"]["all"] == []
@@ -446,7 +446,7 @@ def test_recover_apply_quarantines_and_removes_dead_only(tmp_path, capsys):
 def test_recover_never_removes_recycled_pid(tmp_path, monkeypatch, capsys):
     state = tmp_path / "state"
     state.mkdir()
-    (state / "recycled.pid").write_text(json.dumps({"pid": os.getpid(), "cmd": "firefly-nexus"}), encoding="utf-8")
+    (state / "recycled.pid").write_text(json.dumps({"pid": os.getpid(), "cmd": "firefly-nexus-unique-label"}), encoding="utf-8")
     monkeypatch.setattr(resilience, "get_process_cmdline", lambda pid: "/usr/bin/other-app")
     assert cli.main(["recover", "--state-dir", str(state), "--apply", "--json"]) == 0
     rep = json.loads(capsys.readouterr().out)

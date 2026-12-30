@@ -318,7 +318,9 @@ def default_dir() -> Path:
     env = os.environ.get("FIREFLY_NEXUS_LOCAL_DIR")
     if env:
         return Path(env).expanduser()
-    return Path.home() / ".firefly-nexus" / "local-mailbox"
+    home = os.environ.get("FIREFLY_NEXUS_HOME")
+    base = Path(home).expanduser() if home else Path.home()
+    return base / ".firefly-nexus" / "local-mailbox"
 
 
 def atomic_write(path: Path, text: str, mode: int = 0o600) -> None:
@@ -537,8 +539,57 @@ def _entry(name: str, p: dict[str, Any]) -> dict[str, Any]:
         e["platform"] = clean_line(p["platform"])[:MAX_PLATFORM]
     if p.get("last_seen"):
         e["last_seen"] = p["last_seen"]
-    e["wake_mode"] = "passive"
+    e["wake_mode"] = _wake_mode_for(name)
     return e
+
+
+def _wake_home_from_mailbox(directory: Path) -> Path:
+    marker = directory / "wake-home.json"
+    try:
+        data = json.loads(marker.read_text(encoding="utf-8"))
+        home = str(data.get("home") or "")
+        if home:
+            return Path(home).expanduser()
+    except (OSError, ValueError, AttributeError):
+        pass
+    if directory.name == "local-mailbox" and directory.parent.name == ".firefly-nexus":
+        return directory.parent.parent
+    override = os.environ.get("FIREFLY_NEXUS_HOME")
+    if override:
+        return Path(override).expanduser()
+    return Path.home()
+
+
+def _wake_mode_for(name: str) -> str:
+    try:
+        from firefly_nexus.wake.store import participant_config
+
+        row = participant_config(name)
+        if row and row.get("adapter"):
+            return str(row["adapter"])
+    except Exception:
+        return "passive"
+    return "passive"
+
+
+def _dispatch_after_send(directory: Path, *, sender: str, recipient: str, msg_id: str, created: str) -> dict[str, Any]:
+    try:
+        from firefly_nexus.wake.dispatch import dispatch_wake
+
+        return dispatch_wake(
+            recipient=recipient,
+            sender=sender,
+            msg_id=msg_id,
+            created=created,
+            home=_wake_home_from_mailbox(directory),
+        )
+    except Exception:
+        return {
+            "wake": "wake_failed",
+            "wake_mode": "passive",
+            "reason": "dispatch_error",
+            "fix": "Run firefly-nexus wake doctor --json",
+        }
 
 
 def _search(participants: dict[str, Any], q_raw: str) -> tuple[list[tuple[int, str, str]], list[tuple[int, str, str]]]:
@@ -694,14 +745,18 @@ class LocalMCP:
             env = envelope_text(msg)
             msg.update({"envelope": env, "sig": sign_envelope(self._key, env), "key_id": self.key_id, "alg": SIG_ALG})
             data["messages"].append(msg)
-            return {
+            result = {
                 "ok": True,
                 "id": msg["id"],
                 "delivery_id": msg["id"],
                 "to": to,
                 "recipient": to,
                 "wake_mode": "passive",
+                "wake": "passive",
             }
+        dispatched = _dispatch_after_send(self.store.dir, sender=self.agent, recipient=to, msg_id=msg["id"], created=msg["created"])
+        result.update({k: v for k, v in dispatched.items() if k in {"wake", "wake_mode", "warning", "reason", "fix", "adapter_status"}})
+        return result
 
     def read_messages(self, a: dict[str, Any]) -> dict[str, Any]:
         include_read = a.get("include_read") is True

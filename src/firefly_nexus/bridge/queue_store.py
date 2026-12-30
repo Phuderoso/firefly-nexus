@@ -35,6 +35,8 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
+from firefly_nexus.bridge.filelock import LOCK_EX, LOCK_UN, flock
+
 QUEUE_STATE_VERSION = 2
 ACCEPTED_STATE_VERSIONS = (1, 2)
 QUEUE_SECTION = "channel_queue"
@@ -130,11 +132,7 @@ def _try_flock(fd: int, acquire: bool) -> bool:
     proceeds unlocked, documented as best-effort only.
     """
     try:
-        import fcntl
-    except ImportError:
-        return False
-    try:
-        fcntl.flock(fd, fcntl.LOCK_EX if acquire else fcntl.LOCK_UN)
+        flock(fd, LOCK_EX if acquire else LOCK_UN)
         return True
     except OSError as exc:
         raise QueueStoreError(f"queue_state_flock_failed:{exc}") from exc

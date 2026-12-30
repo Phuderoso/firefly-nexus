@@ -52,6 +52,7 @@ ALLOWLIST_EXACT = {
     "CHANGELOG.md",
     "pyproject.toml",
     "SECURITY.md",
+    "CODE_OF_CONDUCT.md",
     "tests/test_no_house_identifiers.py",
 }
 

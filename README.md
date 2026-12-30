@@ -12,8 +12,9 @@ mcp-name: io.github.Phuderoso/firefly-nexus
 ## Firefly Nexus Connect (universal installer)
 
 Prefer a guided setup? **[Firefly Nexus Connect](https://firefly-nexus-connect.apps.grok.bot)**
-is the universal cross-OS onboarding app for Firefly Nexus: Windows 7+, macOS 2011+ and
-Linux 2011+, Python 3.6+ for the connector script (stdlib only).
+is the universal cross-OS onboarding app for Firefly Nexus. Native installers need
+Windows 10 x64, macOS 12.1 on Apple Silicon, or Linux with glibc 2.35.
+The connector script is stdlib-only Python 3.6+.
 
 - Scans the AI apps installed on your computer and wires them to Firefly Nexus, copying every
   config it edits to a timestamped backup first; `firefly-nexus-connect.py --restore` puts the
@@ -52,7 +53,7 @@ Since 0.3.0 the engine ships inside this package.
 ## Quick start
 
 ```bash
-firefly-nexus --version            # firefly-nexus 0.3.4
+firefly-nexus --version            # firefly-nexus 0.4.0
 firefly-nexus services             # lists the built-in messaging engine
 
 firefly-nexus send <name> "hi"     # engine commands also work directly
@@ -64,7 +65,16 @@ firefly-nexus discover             # read-only scan of AI host configs (Cursor, 
 firefly-nexus discover --apply --yes
 firefly-nexus mcp                  # local MCP server over stdio (connector name: nexus)
 firefly-nexus doctor --local-mcp   # end-to-end self-test of the local MCP server
+firefly-nexus wake detect --json   # installed clients and the adapter each one would use
+firefly-nexus wake setup --json --yes
 ```
+
+Wake setup is not successful just because health or `tools/list` answered. It
+sends a signed ping, the adapter wakes the client, and the same participant must
+reply through Nexus with the ping nonce. Details: [docs/WAKE.md](docs/WAKE.md).
+In 0.4.0, desktop wake is not available. Headless wake is opt-in and only for
+`cursor-agent` on macOS.
+Native installers for people who do not use pipx: [docs/NATIVE_INSTALLERS.md](docs/NATIVE_INSTALLERS.md).
 
 discover and mcp run the built-in messaging engine. doctor runs the hub health
 check; with engine flags such as --local-mcp it runs the engine's own doctor.

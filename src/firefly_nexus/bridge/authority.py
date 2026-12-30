@@ -8,7 +8,6 @@ This is cooperative same-UID coordination, not hostile-filesystem containment.
 from __future__ import annotations
 
 import errno
-import fcntl
 import hashlib
 import os
 import secrets
@@ -16,6 +15,8 @@ import stat
 import threading
 import unicodedata
 from pathlib import Path
+
+from firefly_nexus.bridge.filelock import LOCK_EX, LOCK_NB, LOCK_SH, flock
 
 
 class AuthorityError(RuntimeError):
@@ -70,7 +71,7 @@ class TargetAuthority:
                     raise AuthorityError("authority_file_not_private")
                 self.inodes.append((info.st_dev, info.st_ino))
                 try:
-                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    flock(fd, LOCK_EX | LOCK_NB)
                 except OSError:
                     raise AuthorityError("dispatch_authority_already_held") from None
             # Write only after both exclusive locks were acquired.
@@ -138,7 +139,7 @@ class TargetAuthority:
                         if (info.st_dev, info.st_ino) != inode:
                             raise AuthorityError("authority_identity_changed")
                         try:
-                            fcntl.flock(probe, fcntl.LOCK_SH | fcntl.LOCK_NB)
+                            flock(probe, LOCK_SH | LOCK_NB)
                         except OSError as exc:
                             if exc.errno not in (errno.EACCES, errno.EAGAIN):
                                 raise
@@ -146,7 +147,7 @@ class TargetAuthority:
                             # No exclusive lock was held. Never repair a lost/downgraded lock.
                             raise AuthorityError("authority_lock_not_held")
                         # A blocked probe alone might be someone else's lock.
-                        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                        flock(fd, LOCK_EX | LOCK_NB)
                     finally:
                         os.close(probe)
                 if not self._identities_match():
