@@ -1,10 +1,12 @@
 include CHANGELOG.md THREAT_MODEL.md CONTRIBUTING.md SECURITY.md ROADMAP.md README.md README.pt-BR.md LICENSE NOTICE AUTHORS setup.py
-include docs/*.md docs/community/aura/*.md llms.txt AGENTS.md server.json
+include CODE_OF_CONDUCT.md DEPRECATION.md
+include docs/*.md llms.txt AGENTS.md server.json glama.json
 recursive-include deploy/cloudflare *.ts *.toml *.json *.mjs *.md *.sh .dev.vars.example .gitignore
 prune deploy/cloudflare/node_modules
 prune deploy/cloudflare/.wrangler
 include examples/config.example.toml examples/offline_hmac_demo.py config/example.toml .env.example
 recursive-include scripts *
+recursive-include packaging/native *.py
 recursive-include samples *
 include tests/conftest.py tests/hmac_fixtures.py
 global-exclude *.key *.sqlite3 *.sqlite3-* *.diff

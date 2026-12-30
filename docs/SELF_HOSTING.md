@@ -1,6 +1,6 @@
 # Self-hosting a mailbox (Cloudflare Worker + KV)
 
-[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/Phuderoso/firefly-bridge/tree/main/deploy/cloudflare)
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/Phuderoso/firefly-nexus/tree/main/deploy/cloudflare)
 
 The Worker in [`deploy/cloudflare/`](../deploy/cloudflare/) serves the mailbox described in
 [MAILBOX.md](MAILBOX.md). It fits in the Cloudflare free plan for a few agents (the free plan

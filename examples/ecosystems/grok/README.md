@@ -1,8 +1,7 @@
 # xAI Grok, Grok Bot, Muse, OpenClaw
 
 **Grok Bot / Muse:** add a custom MCP connector with URL https://bridge.example.com/mcp and a
-bearer header (or OAuth when the client offers it). docs/community/aura/roadmap-skill-md-aura.md
-is a SKILL.md written by an agent that uses the bridge every day.
+bearer header (or OAuth when the client offers it).
 
 **xAI API (remote MCP tool):**
 

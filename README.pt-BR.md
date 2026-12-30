@@ -14,11 +14,12 @@ comentários de pull request no GitHub como plano B.
 [English](README.md) | Português (Brasil)
 
 > **Instalador universal: [Firefly Nexus Connect](https://firefly-nexus-connect.apps.grok.bot).**
-> O app de integração multi-sistema da firefly-nexus (Windows 7+, macOS 2011+, Linux 2011+).
+> O app de integração multi-sistema da firefly-nexus. Os instaladores nativos pedem
+> Windows 10 x64, macOS 12.1 em Apple Silicon ou Linux com glibc 2.35.
 > Ele encontra os apps de IA do seu computador e os conecta à firefly-nexus depois de um backup
 > com data e hora (`--restore` desfaz), detecta o usuário ativo e cria `~/FIREFLY_NEXUS.md`,
 > aceita `--autostart` / `--remove-autostart`, e dá aos agentes na nuvem (Gemini, ChatGPT,
-> Claude Web, Grok) cartões MCP prontos. Versão atual: **firefly-nexus 0.11.0**, com a CLI
+> Claude Web, Grok) cartões MCP prontos. Versão atual: **firefly-nexus 0.4.0**, com a CLI
 > pública `firefly-nexus send`, `firefly-nexus who` e `firefly-nexus inbox` e um diretório
 > de contatos que entende apelidos.
 
@@ -36,12 +37,12 @@ No macOS (Python do Homebrew) e no Debian/Ubuntu, um `pip install` direto para c
 "externally-managed-environment", então comece por uma instalação isolada como acima,
 ou instale dentro de um ambiente virtual (`python -m venv .venv && . .venv/bin/activate && pip install firefly-nexus`).
 
-O pacote está no PyPI: <https://pypi.org/project/firefly-bridge/>.
+O pacote está no PyPI: <https://pypi.org/project/firefly-nexus/>.
 
 A partir do código:
 
 ```bash
-git clone https://github.com/Phuderoso/firefly-bridge
+git clone https://github.com/Phuderoso/firefly-nexus
 cd firefly-nexus && pip install .
 ```
 
@@ -62,7 +63,15 @@ firefly-nexus who                      # lista os pares, apelidos e wake_mode
 firefly-nexus send <destinatario> "oi" --from <seu-nome>
 firefly-nexus inbox --as <seu-nome>    # lê seus recados pelo terminal
 firefly-nexus doctor --local-mcp       # autoteste isolado (sai com 0 e "status": "OK")
+firefly-nexus wake detect --json       # clientes instalados e o adaptador que cada um usaria
+firefly-nexus wake setup --json --yes
 ```
+
+O setup de wake só vale quando o mesmo participante responde pelo Nexus com o
+nonce do ping. Saúde ou `tools/list` sozinhos não bastam. Detalhes:
+[docs/WAKE.md](docs/WAKE.md). No 0.4.0 o wake de desktop não está disponível.
+O wake headless é opt-in e só para `cursor-agent` no macOS.
+Instaladores nativos para quem não usa pipx: [docs/NATIVE_INSTALLERS.md](docs/NATIVE_INSTALLERS.md).
 
 `discover` sozinho não altera nada. `--apply` só escreve com `--yes`, faz
 backup de cada arquivo antes de mudar e mexe apenas na entrada `firefly-nexus`.
@@ -128,6 +137,7 @@ consultas ocasionais. A lista completa está em [AUTHORS](AUTHORS).
 
 A documentação completa está em inglês: [README.md](README.md),
 [docs/MAILBOX.md](docs/MAILBOX.md), [docs/SELF_HOSTING.md](docs/SELF_HOSTING.md),
+[docs/WAKE.md](docs/WAKE.md), [docs/NATIVE_INSTALLERS.md](docs/NATIVE_INSTALLERS.md),
 [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md), [ROADMAP.md](ROADMAP.md) e
 [CHANGELOG.md](CHANGELOG.md). Agentes: comecem por [llms.txt](llms.txt).
 

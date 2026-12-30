@@ -8,7 +8,8 @@ repair, force wake or duplicate merge is implemented or authorized.
 Wake adapters add an opt-in loopback listener (`127.0.0.1`) that accepts only
 HMAC-signed events. The listener types a fixed nudge; it never types sender
 text, never overwrites a draft, and never clicks approval dialogs. Desktop wake
-requires explicit per-app opt-in.
+is not available to users in 0.4.0. Headless wake is opt-in and only for
+cursor-agent on macOS.
 
 The guided setup page also binds to `127.0.0.1` only. It checks the Host header
 against loopback names, requires a CSRF token on API calls, and rejects a
@@ -35,7 +36,7 @@ foreign/unverified turns includes cleanup and observer (`live_send=false`).
 leader, capability negotiation and atomic idle-revision enforcement. **Not yet
 validated on real grok-tui.** No adapter support => live dispatch unavailable.
 Fresh idle alone is not an atomic guarantee and never proves no human draft.
-A coordinated opt-in window is required; the bridge never watches keystrokes,
+A coordinated opt-in window is required; the broker never watches keystrokes,
 screens, tmux or compositor contents. One target-wide lock prevents competing
 brokers even with different state directories. It does not arbitrate unrelated
 clients that ignore this broker; the leader must enforce admission.
@@ -82,7 +83,7 @@ to auto-approve. `allowlist_shared` (legacy alias `allowlist`) only selects
 `allow_once` for edits resolving inside the configured shared root. Realpath
 checks are not a hostile filesystem sandbox and cannot prevent all TOCTOU races.
 
-**DANGER: per-client `allow_all_own_turns` (alias `allow_all`) auto-approves eligible tools/paths on that client's attested bridge-initiated turns**,
+**DANGER: per-client `allow_all_own_turns` (alias `allow_all`) auto-approves eligible tools/paths on that client's attested broker-initiated turns**,
 subject to the broker-owned protected-tool gate. Disabling that gate permits
 unrestricted shell/network requests. It warns loudly and is off unless a config
 sets it for one agent. Shipped examples stay `pending`. No `allow_always`, global
@@ -222,7 +223,7 @@ does not authorize Mac use, force-wake or keystrokes. See docs/WAKE_VS_TOOL.md.
 
 ## RC5 authority integrity
 
-The bridge now checks the current authority on every owned permission decision,
+The broker now checks the current authority on every owned permission decision,
 not just daemon construction. Exact durable turn/sender/generation/proof and
 in-flight identity must match. It rechecks at response after required audit;
 response and authority close share a mutex. No authority means reject_once if

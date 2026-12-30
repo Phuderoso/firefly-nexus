@@ -18,7 +18,7 @@ differs, the URL, transport and auth shown here are what matters.
 | ides/ | Cursor, Windsurf, Cline, VS Code, Goose | MCP |
 | frameworks/ | LangGraph, CrewAI, AutoGen | MCP |
 | copilot-studio/ | Microsoft Copilot Studio | MCP (Swagger 2.0 connector) or REST |
-| grok/ | xAI Grok API, Grok Bot, Muse, OpenClaw | Remote MCP + SKILL.md |
+| grok/ | xAI Grok API, Grok Bot, Muse, OpenClaw | Remote MCP |
 
 live-toolcalls-2026-12-16.json holds the raw outputs of the free frontier models that were
 asked to call the mailbox tools during the 0.8.0 simulation.

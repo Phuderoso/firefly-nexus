@@ -8,37 +8,31 @@ https://github.com/Phuderoso/firefly-bridge/blob/main/CHANGELOG.md
 (first public release: firefly-bridge 0.4.0, on PyPI since 2026-11-26 UTC).
 Version history for readers: https://firefly-nexus.limeprime.online/#changelog
 
-## 0.4.0 (unreleased)
-
-- Guided setup connects selected clients: creates the participant, registers the Nexus MCP server with a backup, then sets up wake and runs the round trip.
-- Wake listeners answer a signed event immediately and perform the wake in the background.
-- `doctor` user-facing text says Nexus instead of bridge.
-
-## 0.3.4 (2026-12-24)
-
-- `doctor` output uses neutral wording ("messaging service", "local stdio connector") instead of internal names.
-- `send_message` description and the unknown-recipient error are neutral and no longer list every registered peer; closest matches are still suggested.
-
 ## [Unreleased]
+
+## [0.4.0] - 2026-12-30
 
 ### Added
 
-- Pluggable wake adapters (`webhook`, `cli`, `desktop-app`, `passive`) so a connected client can be nudged to call `read_messages` without a human relay.
+- Guided setup connects selected clients: creates the participant, registers the Nexus MCP server with a backup, then sets up wake and runs the round trip.
+- Wake listeners answer a signed event immediately and perform the wake in the background.
+- Pluggable wake adapters (`webhook`, `cli`, `desktop-app`, `passive`). Desktop wake is not available to users in 0.4.0.
 - `firefly-nexus wake detect|setup|doctor|status|restore|serve` with `--json` for Firefly Nexus Connect.
 - Round-trip gate: setup and doctor report `wake=ok` only after the same participant replies through Nexus with the ping nonce.
-- Native installer workflow for a Windows `.exe`, macOS `.dmg`/`.app`, and Linux `.AppImage`, with checksums and unsigned-build notes.
+- Native installer workflow for a Windows `.exe`, macOS `.dmg`/`.app`, and Linux `.AppImage`, with checksums and unsigned-build notes. Minimums: Windows 10 x64, macOS 12.1 on Apple Silicon, Linux glibc 2.35.
 - Guided setup page on `127.0.0.1` when the native app is opened with no arguments.
 - Confirmed wake setup loads and starts user services; restore unloads them.
 - Bounded `wake.log` rotation; restore removes the wake logs.
 
 ### Changed
 
+- `doctor` user-facing text says Nexus instead of bridge.
 - Local `send_message` still stores the message when a wake adapter is down, and returns `wake_failed` instead of claiming the recipient was notified.
 - macOS composer lookup stores `entire contents` before iterating, and a total lookup failure is reported instead of `no_composer`.
 - Wake services persist a PATH that includes Homebrew and other user binary directories.
 - Isolated restore unloads a launchd job only when that job belongs to the isolated home.
 - Client config restore removes only the Nexus entry setup added and keeps later edits.
-- Headless CLI wake requires explicit opt-in and does not start Gemini, Codex, or Cursor unattended runs.
+- Headless wake in 0.4.0 is opt-in and limited to `cursor-agent` on macOS, with the permission warning shown at opt-in. Gemini, Codex, Claude, and OpenCode stay on tmux or passive.
 - Cursor headless wake approves only the Nexus MCP server with `cursor-agent mcp enable nexus` and checks `mcp list`.
 - Local MCP mailbox resolution honors `FIREFLY_NEXUS_HOME`, and headless profiles always set `FIREFLY_NEXUS_LOCAL_DIR`.
 - Untitled Gemini `AXSystemDialog` windows that only contain an empty hosting view are not treated as blocking dialogs.
@@ -46,7 +40,6 @@ Version history for readers: https://firefly-nexus.limeprime.online/#changelog
 - Setup, doctor, and guided setup wait up to 120 seconds for a round-trip reply and return as soon as it arrives.
 - `wake setup --opt-in-headless` registers that participant on a fresh home.
 - Wake restore removes participant state files and headless diagnostic logs.
-- Headless wake in 0.4.0 is limited to cursor-agent on macOS, with the permission warning shown at opt-in.
 - The guided setup Quit button confirms on screen, and the page no longer offers wake options that are turned off.
 - Restore of a TOML config removes only the Nexus tables and keeps later user sections.
 - A frozen macOS service runs from a complete copy of the app bundle.
@@ -54,6 +47,12 @@ Version history for readers: https://firefly-nexus.limeprime.online/#changelog
 - Headless diagnostic logs keep exit status and timing by default. Full output needs `--headless-debug`.
 - The Linux AppImage is built on Ubuntu 22.04.
 - File locks use a Windows-safe helper so native Windows can import and lock without an fcntl shim.
+- Public docs use Firefly Nexus wording for the built-in messaging engine, point GitHub and PyPI links at this repository, and drop the removed community notes under `docs/community/aura`. Compatibility identifiers such as the `bridge` service name, `firefly_nexus.bridge`, and `firefly-nexus[bridge]` are unchanged.
+
+## 0.3.4 (2026-12-24)
+
+- `doctor` output uses neutral wording ("messaging service", "local stdio connector") instead of internal names.
+- `send_message` description and the unknown-recipient error are neutral and no longer list every registered peer; closest matches are still suggested.
 
 ## [0.3.3] - 2026-12-24
 
