@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
 
@@ -56,6 +57,16 @@ def log_path(home: str | Path | None = None) -> Path:
 def state_path(participant: str, home: str | Path | None = None) -> Path:
     slug = secret_path(participant, home).stem
     return wake_dir(home) / "state" / f"{slug}.json"
+
+
+def record_mailbox_home(directory: Path, home: Path) -> None:
+    directory.mkdir(parents=True, exist_ok=True)
+    marker = directory / "wake-home.json"
+    marker.write_text(json.dumps({"home": str(home)}) + "\n", encoding="utf-8")
+    try:
+        marker.chmod(0o600)
+    except OSError:
+        pass
 
 
 def mailbox_dir(home: str | Path | None = None, directory: str | Path | None = None) -> Path:

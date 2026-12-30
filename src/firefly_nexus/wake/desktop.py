@@ -371,6 +371,10 @@ tell application "System Events"
       if subroleText is "AXSystemDialog" then
         set hasComposer to false
         set scanned to 0
+        set titleText to ""
+        try
+          set titleText to title of w as text
+        end try
         try
           set ec to entire contents of w
           repeat with e in ec
@@ -381,7 +385,7 @@ tell application "System Events"
             end try
           end repeat
         end try
-        if hasComposer is false then return "yes"
+        if hasComposer is false and (titleText is not "" or scanned > 0) then return "yes"
       end if
     end repeat
   end tell

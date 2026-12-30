@@ -38,7 +38,7 @@ participant appears in the setup and doctor reports.
 | id | When it is chosen | Notes |
 | --- | --- | --- |
 | `webhook` | The participant has its own HTTP endpoint | Signed POST, no redirects, SSRF checks |
-| `cli` | A terminal client is installed | tmux only when a target session is set. Headless Claude wake starts only after explicit opt-in and allows only Nexus MCP tools. Without that opt-in the client stays passive. |
+| `cli` | A terminal client is installed | tmux only when a target session is set. Headless wake starts only after explicit opt-in. Claude, Cursor CLI, Gemini CLI, Codex, and OpenCode each get a Nexus-owned profile that allows only Nexus MCP tools. Without that opt-in the client stays passive. |
 | `desktop-app` | A graphical app is installed **and** the owner opted in | Types only the fixed nudge. Never overwrites a draft. Never clicks approval dialogs. |
 | `passive` | Nothing else can wake the client | Explicit fallback with a visible warning |
 

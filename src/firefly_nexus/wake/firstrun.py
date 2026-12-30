@@ -96,8 +96,9 @@ def first_run_setup(
             continue
         hello(participant, directory=str(box), platform=client_id)
         manifest["participants"].append(participant)
-        host = next((h for h in HOSTS if h["host"] == client_id), None)
-        config_path = _host_config_path(root, client_id)
+        config_host = "cursor" if client_id == "cursor-agent" else client_id
+        host = next((h for h in HOSTS if h["host"] == config_host), None)
+        config_path = _host_config_path(root, config_host)
         if host is None or config_path is None:
             report["manual"].append(
                 {
@@ -109,7 +110,19 @@ def first_run_setup(
             continue
         created = _ensure_config(config_path, str(host.get("fmt") or "json"))
         try:
-            applied = apply(root, yes=True, only=client_id, agent=participant, command=command)
+            extra_env = {}
+            if home is not None or root != Path.home().resolve():
+                extra_env["FIREFLY_NEXUS_HOME"] = str(root)
+            if directory is not None or box != (root / ".firefly-nexus" / "local-mailbox"):
+                extra_env["FIREFLY_NEXUS_LOCAL_DIR"] = str(box)
+            applied = apply(
+                root,
+                yes=True,
+                only=config_host,
+                agent=participant,
+                command=command,
+                extra_env=extra_env or None,
+            )
         except Exception as exc:  # noqa: BLE001
             report["manual"].append(
                 {
@@ -142,6 +155,7 @@ def first_run_setup(
                 "section": section,
                 "written": written,
                 "changed": bool(changed),
+                "backup": next((row.get("backup") for row in applied.get("changed") or [] if row.get("backup")), None),
                 "participant": participant,
             }
         )
@@ -163,7 +177,7 @@ def first_run_setup(
         server.shutdown()
     report["wake"] = wake
     report["participants"] = wake.get("participants") or []
-    report["ok"] = bool(report["configured"]) and bool(wake.get("participants"))
+    report["ok"] = bool(wake.get("ok"))
     report["stable_executable"] = str(stable)
     return report
 

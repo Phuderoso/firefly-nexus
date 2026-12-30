@@ -23,7 +23,9 @@ from firefly_nexus.wake.constants import (
 )
 from firefly_nexus.wake.crypto import load_secret, sign
 from firefly_nexus.wake.desktop import select_backend
-from firefly_nexus.wake.paths import secret_path
+from firefly_nexus.wake.headless import HEADLESS_CLIENTS, prepare_headless
+from firefly_nexus.wake.logutil import log_event
+from firefly_nexus.wake.paths import secret_path, wake_dir
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -144,7 +146,7 @@ class CliAdapter(WakeAdapter):
         if not resolved:
             return {"ok": False, "adapter": self.adapter_id, "reason": "cli_missing", "binary": binary}
         binary = Path(resolved).name if Path(str(resolved)).is_file() else binary
-        if binary not in HEADLESS_ARGV and not self.participant.get("headless_argv"):
+        if binary not in HEADLESS_ARGV and binary not in HEADLESS_CLIENTS and not self.participant.get("headless_argv"):
             return {
                 "ok": False,
                 "adapter": self.adapter_id,
@@ -182,8 +184,24 @@ class CliAdapter(WakeAdapter):
             return {"status": "wake_failed", "reason": "tmux_session_missing"}
         pane_id, _, current = rows[0].partition(" ")
         current = current.strip().lower()
-        expected_name = expected.lower()
-        if current in SHELL_COMMANDS or (expected_name and current != expected_name and not current.endswith("/" + expected_name)):
+        expected_name = Path(expected).name.lower()
+        pane_pid = subprocess.run(
+            ["tmux", "display-message", "-p", "-t", pane_id, "#{pane_pid}"],
+            capture_output=True,
+            text=True,
+            timeout=8,
+            check=False,
+        )
+        cmdline = ""
+        pid = (pane_pid.stdout or "").strip()
+        if pid.isdigit():
+            try:
+                cmdline = Path(f"/proc/{pid}/cmdline").read_bytes().replace(b"\x00", b" ").decode("utf-8", "replace").lower()
+            except OSError:
+                ps = subprocess.run(["ps", "-p", pid, "-o", "command="], capture_output=True, text=True, timeout=8, check=False)
+                cmdline = (ps.stdout or "").lower()
+        matched = current == expected_name or current.endswith("/" + expected_name) or expected_name in cmdline
+        if current in SHELL_COMMANDS or (expected_name and not matched):
             return {"status": "tmux_not_cli", "reason": "foreground process is not the expected CLI"}
         pane = subprocess.run(
             ["tmux", "capture-pane", "-t", pane_id, "-p"],
@@ -216,10 +234,19 @@ class CliAdapter(WakeAdapter):
         return {"status": "woken", "mode": "tmux"}
 
     def _wake_headless(self) -> dict[str, Any]:
-        binary = str(self.participant.get("cli_binary") or "")
+        binary = Path(str(self.participant.get("cli_binary") or "")).name
         custom = self.participant.get("headless_argv")
+        cwd = None
+        extra_env = None
         if isinstance(custom, list) and custom and all(isinstance(item, str) for item in custom):
             argv = list(custom) + [FIXED_NUDGE]
+        elif binary in HEADLESS_CLIENTS and self.home is not None:
+            prepared = prepare_headless(binary, self.home)
+            if not prepared.get("ok"):
+                return {"status": "wake_failed", "reason": prepared.get("reason") or "headless_unverified"}
+            argv = list(prepared["argv"])
+            cwd = prepared.get("cwd")
+            extra_env = prepared.get("env")
         elif binary in HEADLESS_ARGV:
             argv = list(HEADLESS_ARGV[binary]) + [FIXED_NUDGE]
         else:
@@ -230,18 +257,49 @@ class CliAdapter(WakeAdapter):
         if not resolved:
             return {"status": "wake_failed", "reason": "cli_missing"}
         argv[0] = resolved
+        env = os.environ.copy()
+        if isinstance(extra_env, dict):
+            env.update({str(key): str(value) for key, value in extra_env.items()})
+        diag = None
+        if self.home is not None:
+            diag = wake_dir(self.home) / "logs" / f"headless-{binary}.log"
+            diag.parent.mkdir(parents=True, exist_ok=True)
+        handle = diag.open("ab") if diag is not None else subprocess.DEVNULL
         try:
-            subprocess.Popen(
+            proc = subprocess.Popen(
                 argv,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
+                stdout=handle,
+                stderr=handle,
                 stdin=subprocess.DEVNULL,
                 shell=False,
                 start_new_session=True,
+                cwd=cwd,
+                env=env,
             )
         except OSError as exc:
+            if diag is not None:
+                handle.close()
             return {"status": "wake_failed", "reason": type(exc).__name__}
-        return {"status": "woken", "mode": "headless", "detached": True}
+        try:
+            code = proc.wait(timeout=1.5)
+        except subprocess.TimeoutExpired:
+            if diag is not None:
+                handle.close()
+                try:
+                    diag.chmod(0o600)
+                except OSError:
+                    pass
+            return {"status": "woken", "mode": "headless", "detached": True}
+        if diag is not None:
+            handle.close()
+            try:
+                diag.chmod(0o600)
+            except OSError:
+                pass
+        log_event("headless_exit", home=self.home, binary=binary, exit_status=code)
+        if code != 0:
+            return {"status": "wake_failed", "reason": "headless_exit", "exit_status": code}
+        return {"status": "woken", "mode": "headless", "detached": False, "exit_status": code}
 
 
 class DesktopAdapter(WakeAdapter):

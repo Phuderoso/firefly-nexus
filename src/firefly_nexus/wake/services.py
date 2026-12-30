@@ -147,10 +147,12 @@ def loaded_job_state(plan: dict[str, Any], os_name: str) -> dict[str, Any]:
     Isolated restore may unload a job only when the plist path or --home
     argument matches. A same-label job for another home is left alone.
     """
-    label = str(plan.get("label") or "")
+    label = str(plan.get("label") or "").strip()
     home = str(plan.get("home") or "")
     path = str(plan.get("path") or "")
     kind = str(plan.get("kind") or "")
+    if not label:
+        return {"loaded": False, "owner": "absent", "reason": "empty_label"}
     if os_name == "macos" or kind == "launchd":
         uid = os.getuid() if hasattr(os, "getuid") else ""
         code, text = _capture(["launchctl", "print", f"gui/{uid}/{label}"])

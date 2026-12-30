@@ -542,6 +542,14 @@ def _entry(name: str, p: dict[str, Any]) -> dict[str, Any]:
 
 
 def _wake_home_from_mailbox(directory: Path) -> Path:
+    marker = directory / "wake-home.json"
+    try:
+        data = json.loads(marker.read_text(encoding="utf-8"))
+        home = str(data.get("home") or "")
+        if home:
+            return Path(home).expanduser()
+    except (OSError, ValueError, AttributeError):
+        pass
     if directory.name == "local-mailbox" and directory.parent.name == ".firefly-nexus":
         return directory.parent.parent
     override = os.environ.get("FIREFLY_NEXUS_HOME")

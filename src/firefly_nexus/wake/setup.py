@@ -19,6 +19,7 @@ from firefly_nexus.wake.detect import detect
 from firefly_nexus.wake.logutil import log_paths, remove_logs
 from firefly_nexus.wake.paths import (
     mailbox_dir,
+    record_mailbox_home,
     resolve_home,
     secret_path,
     secrets_dir,
@@ -58,13 +59,21 @@ def _participants(directory: Path) -> list[str]:
 
 def _map_client_for_participant(name: str, clients: list[dict[str, Any]]) -> dict[str, Any] | None:
     folded = name.strip().lower().replace(" ", "-")
+    exact = []
+    partial = []
     for client in clients:
         cid = str(client.get("client_id") or "")
         if cid == folded or cid.replace("-", "") == folded.replace("-", ""):
-            return client
+            exact.append(client)
+            continue
         if folded in cid or cid in folded:
-            return client
-    return None
+            partial.append(client)
+    if exact:
+        return exact[0]
+    if not partial:
+        return None
+    partial.sort(key=lambda item: len(str(item.get("client_id") or "")), reverse=True)
+    return partial[0]
 
 
 def start_listeners(home: Path) -> list[WakeServer]:
@@ -157,6 +166,7 @@ def setup_wake(
     isolated_home = bool(home) if isolated is None else isolated
     root = resolve_home(home)
     box = mailbox_dir(root, directory)
+    record_mailbox_home(box, root)
     detected = detect(home=root, opt_in_desktop=opt_in_desktop, opt_in_headless=opt_in_headless)
     names = _participants(box)
     report: dict[str, Any] = {
@@ -211,7 +221,10 @@ def setup_wake(
                 session = str(client.get("tmux_session") or os.environ.get("FIREFLY_NEXUS_WAKE_TMUX_SESSION") or "")
                 mode = str(client.get("cli_mode") or "headless")
                 if mode == "tmux" and not session:
-                    mode = "headless"
+                    mode = "headless" if client.get("headless_opt_in") else "passive"
+                    if mode == "passive":
+                        adapter = "passive"
+                        row["adapter"] = "passive"
                 row["cli_mode"] = mode
                 row["cli_binary"] = client.get("cli_binary")
                 if mode == "tmux":
@@ -331,6 +344,7 @@ def doctor_wake(
 ) -> dict[str, Any]:
     root = resolve_home(home)
     box = mailbox_dir(root, directory)
+    record_mailbox_home(box, root)
     cfg = load_config(root)
     names = _participants(box)
     servers = start_listeners(root)
@@ -392,6 +406,10 @@ def restore_wake(*, home: str | Path | None = None, dry_run: bool = False, isola
         result = undo_setup_entry(path, item)
         if result in {"removed_entry", "removed_created_file"}:
             restored_configs.append(str(path))
+        backup = Path(str(item.get("backup") or ""))
+        if backup.is_file() and not backup.is_symlink():
+            backup.unlink()
+            removed.append(str(backup))
     os_name = detect(home=root).get("os") or "linux"
     still_loaded: list[dict[str, Any]] = []
     for service in manifest.get("services") or []:
@@ -419,6 +437,10 @@ def restore_wake(*, home: str | Path | None = None, dry_run: bool = False, isola
             man_path.unlink()
         except OSError:
             pass
+    registry = root / ".firefly-nexus" / "registry.json"
+    if manifest.get("configs") and registry.is_file() and not registry.is_symlink():
+        registry.unlink()
+        removed.append(str(registry))
     leftover_secrets = []
     folder = secrets_dir(root)
     if folder.is_dir():

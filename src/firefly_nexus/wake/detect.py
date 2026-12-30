@@ -175,7 +175,7 @@ def choose_adapter(
         opted_headless = client_id in (opt_in_headless or set())
         if session and platform_cli_mode() == "tmux":
             mode = "tmux"
-        elif opted_headless and binary == "claude":
+        elif opted_headless and binary in {"claude", "cursor-agent", "gemini", "codex", "opencode"}:
             mode = "headless"
         else:
             return {
@@ -183,8 +183,7 @@ def choose_adapter(
                 "reason": "headless_opt_in_required",
                 "warning": (
                     "No tmux session is set. Headless wake starts a paid unattended run, "
-                    "so it stays off until you opt in. Gemini, Codex, and Cursor headless "
-                    "runs are not used because they cannot be limited to Nexus tools."
+                    "so it stays off until you opt in."
                 ),
                 "verified": False,
             }

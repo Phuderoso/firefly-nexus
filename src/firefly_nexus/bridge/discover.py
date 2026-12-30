@@ -684,7 +684,7 @@ def jsonc_insert(raw: str, path: list[str], value: Any, expected: Any) -> str | 
 
 def apply(home: str | Path | None = None, *, yes: bool = False, mailbox_url: str | None = None,
           command: list[str] | None = None, only: str | None = None,
-          agent: str | None = None) -> dict[str, Any]:
+          agent: str | None = None, extra_env: dict[str, str] | None = None) -> dict[str, Any]:
     only = _check_only(only)
     if agent is not None:
         agent = _check_agent(agent)
@@ -721,7 +721,7 @@ def apply(home: str | Path | None = None, *, yes: bool = False, mailbox_url: str
             continue
         raw = p.read_bytes().decode("utf-8")  # no newline translation: backup is byte for byte
         h = next(x for x in HOSTS if x["host"] == r["host"])
-        env = {**entry.get("env", {}), "FIREFLY_NEXUS_AGENT": agent or r["host"]}
+        env = {**entry.get("env", {}), "FIREFLY_NEXUS_AGENT": agent or r["host"], **(extra_env or {})}
         if h["fmt"] == "toml":
             try:
                 new_text = toml_with_entry(raw, cmd, env)
