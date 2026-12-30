@@ -1,0 +1,63 @@
+name: Release checksums
+
+# Publishes SHA256SUMS for the Python release artifacts (sdist and wheel).
+# Native installer checksums, when present, stay in their own SHA256SUMS-* files.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag to checksum
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-checksums-${{ github.event.release.tag_name || inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  checksums:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.release.tag_name || inputs.tag }}
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Collect Python release artifacts
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          set -euo pipefail
+          mkdir -p assets
+          for _ in 1 2 3 4 5; do
+            gh release download "$TAG" --dir assets --pattern '*.whl' --pattern '*.tar.gz' && break
+            sleep 5
+          done
+          if ! ls assets/*.whl >/dev/null 2>&1 || ! ls assets/*.tar.gz >/dev/null 2>&1; then
+            python -m pip install -U pip build
+            python -m build
+            cp dist/*.whl dist/*.tar.gz assets/
+            gh release upload "$TAG" dist/*.whl dist/*.tar.gz --clobber
+          fi
+
+      - name: Write and upload SHA256SUMS
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          set -euo pipefail
+          cd assets
+          sha256sum *.whl *.tar.gz > SHA256SUMS
+          test -s SHA256SUMS
+          cat SHA256SUMS
+          gh release upload "$TAG" SHA256SUMS --clobber

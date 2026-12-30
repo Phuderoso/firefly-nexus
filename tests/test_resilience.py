@@ -142,6 +142,14 @@ def test_inspect_pid_file_dead_alive_and_recycled(tmp_path: Path) -> None:
     assert st_recycled.status == "recycled"
     assert "different process" in (st_recycled.detail or "")
 
+    # A checkout path that contains the project name is not process identity.
+    st_path = res.inspect_pid_file(
+        live_pid,
+        pid_alive_fn=lambda _: True,
+        cmdline_fn=lambda _: "/home/runner/work/firefly-nexus/firefly-nexus/.venv/bin/pytest -q",
+    )
+    assert st_path.status == "recycled"
+
 
 def test_check_port_available_reports_occupied_port() -> None:
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as srv:
