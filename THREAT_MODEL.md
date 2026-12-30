@@ -15,6 +15,18 @@ The guided setup page also binds to `127.0.0.1` only. It checks the Host header
 against loopback names, requires a CSRF token on API calls, and rejects a
 foreign Origin.
 
+The optional local HTTP MCP transport (`firefly-nexus mcp-http`) is off unless
+invoked. It binds to loopback only (`127.0.0.1`, `localhost`, or `::1`), requires a per-participant bearer token
+compared in constant time, and stores that token as a 0600 file. The token
+selects the participant identity. Host and Origin are checked so a remote page
+cannot reach the mailbox through DNS rebinding. Request bodies are capped at
+64 KiB. Access logs are disabled, so tokens and message bodies are not written.
+Token files are named from the exact participant string, so two names that
+differ only by punctuation cannot share a token. Restore removes only files
+this transport owns in their expected locations. Sessions expire after idle
+time and are capped per participant. The default listen port is 17321, and a
+taken port fails instead of binding elsewhere. Desktop wake stays gated off.
+
 ## Assets and authority
 
 Protect the live session, human compositor, permission decisions, credentials,

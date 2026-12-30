@@ -6,8 +6,9 @@ Notes for AI coding agents working in this repository.
 - Run `pytest -q` and `ruff check .` before proposing a change. Tests use fakes and the mock
   transport; never add a test that sends live or contacts a real service.
 - Defaults stay safe: `live_send = false`, `permission_mode = "pending"`, `strip_grok_sandbox = false`.
-  Local MCP (`firefly-nexus mcp`, alias `local-mcp`) runs over `stdio` only (no open TCP port, `~/.firefly-nexus/` `0700`/`0600`).
-  Network features (`mailbox`, `serve`) run only when explicitly invoked; `serve` binds to loopback only.
+  Local MCP (`firefly-nexus mcp`, alias `local-mcp`) runs over `stdio` by default (no open TCP port, `~/.firefly-nexus/` `0700`/`0600`).
+  Opt-in `firefly-nexus mcp-http` binds to loopback only and needs a per-participant bearer token.
+  Network features (`mailbox`, `serve`, `mcp-http`) run only when explicitly invoked; `serve` and `mcp-http` bind to loopback only.
 - Never print, log or commit keys or tokens. Key files are mode `0600`.
 - Never open, copy, or modify third-party `.db`/`.sqlite`/`-wal`/`-shm` files.
 - Use neutral placeholders in docs, code, and samples (`sess-example-0001`, `agent-a`, `coordinator`,
