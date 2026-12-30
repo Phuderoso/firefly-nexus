@@ -16,7 +16,7 @@ These minimums come from the toolchain that built the 0.4.0 installers:
 
 - **Windows:** Windows 10 x64 or later. The job ran on `windows-latest` (Windows Server 2025) with Python 3.12.10, whose Windows support starts at Windows 10.
 - **macOS:** macOS 12.1 or later on Apple Silicon. The job ran on macOS 26.7.3 (`macos-26-arm64`). PyInstaller rewrote the binary SDK version to 12.1.0 to match the embedded Python library.
-- **Linux:** x86_64. The AppImage is built on Ubuntu 22.04 so it can run on glibc 2.35. The workflow records the highest `GLIBC_` symbol version required by the built binary in `GLIBC_MIN.txt` and fails the job if that version is newer than 2.35.
+- **Linux:** x86_64 with glibc 2.35 or later. The AppImage is built on Ubuntu 22.04. The onefile bootloader only needs glibc 2.14, but the extracted runtime includes `libpython3.12.so.1.0`, whose highest `GLIBC_` symbol is 2.35. The workflow records that extracted-runtime minimum in `GLIBC_MIN.txt` and fails the job if it is newer than 2.35.
 
 Desktop wake on macOS needs the **Accessibility** permission: System Settings → Privacy & Security → Accessibility.
 

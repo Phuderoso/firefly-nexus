@@ -105,17 +105,46 @@ jobs:
           ARCH=x86_64 /tmp/appimagetool --appimage-extract-and-run dist/AppDir dist/out/FireflyNexus-linux-x86_64.AppImage
       - name: Record required glibc
         run: |
+          chmod +x dist/firefly-nexus
           python - << 'PY'
-          import re, subprocess
-          text = subprocess.check_output(["objdump", "-T", "dist/firefly-nexus"], text=True, stderr=subprocess.STDOUT)
-          versions = sorted({tuple(int(p) for p in m.split(".")) for m in re.findall(r"GLIBC_([0-9.]+)", text)})
-          if not versions:
-              raise SystemExit("no GLIBC symbols found")
-          major, minor = versions[-1][0], versions[-1][1]
-          print(f"max glibc {major}.{minor}")
-          open("dist/out/GLIBC_MIN.txt", "w", encoding="utf-8").write(f"{major}.{minor}\n")
-          if (major, minor) > (2, 35):
-              raise SystemExit(f"glibc {major}.{minor} is newer than 2.35")
+          import os, re, subprocess, time
+          from pathlib import Path
+          proc = subprocess.Popen(
+              ["dist/firefly-nexus", "wake", "serve", "--participant", "glibc-probe", "--home", "/tmp/glibc-probe-home"],
+              stdout=subprocess.DEVNULL,
+              stderr=subprocess.DEVNULL,
+          )
+          try:
+              extracted = []
+              for _ in range(20):
+                  extracted = list(Path("/tmp").glob("_MEI*"))
+                  if extracted:
+                      break
+                  time.sleep(0.25)
+              files = [Path("dist/firefly-nexus")]
+              for root in extracted:
+                  for dirpath, _, names in os.walk(root):
+                      files.extend(Path(dirpath) / name for name in names)
+              best = (0, 0)
+              for path in files:
+                  try:
+                      if path.read_bytes()[:4] != b"\x7fELF":
+                          continue
+                  except OSError:
+                      continue
+                  text = subprocess.check_output(["objdump", "-T", str(path)], text=True, stderr=subprocess.STDOUT)
+                  versions = [tuple(int(part) for part in match.split(".")) for match in re.findall(r"GLIBC_([0-9.]+)", text)]
+                  if versions:
+                      best = max(best, max(versions))
+              if best == (0, 0):
+                  raise SystemExit("no GLIBC symbols found")
+              print(f"max glibc {best[0]}.{best[1]}")
+              Path("dist/out/GLIBC_MIN.txt").write_text(f"{best[0]}.{best[1]}\n", encoding="utf-8")
+              if best > (2, 35):
+                  raise SystemExit(f"glibc {best[0]}.{best[1]} is newer than 2.35")
+          finally:
+              proc.terminate()
+              proc.wait(timeout=10)
           PY
       - name: Smoke-test Linux build
         run: |
