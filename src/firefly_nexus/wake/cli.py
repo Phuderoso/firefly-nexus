@@ -41,6 +41,7 @@ def main(argv: list[str] | None = None) -> int:
     setup_p.add_argument("--yes", action="store_true", help="Apply setup without prompting")
     setup_p.add_argument("--dry-run", action="store_true")
     setup_p.add_argument("--opt-in-desktop", action="append", default=[], help="Allow desktop wake for this app id")
+    setup_p.add_argument("--opt-in-headless", action="append", default=[], help="Allow a paid headless Claude wake for this client id")
     setup_p.add_argument("--enable-services", action="store_true", help="Load and start wake services after writing them")
     setup_p.add_argument("--no-enable-services", action="store_true", help="Write service files without loading the OS scheduler")
     setup_p.add_argument("--timeout", type=float, default=20.0)
@@ -70,6 +71,7 @@ def main(argv: list[str] | None = None) -> int:
             home=args.home,
             directory=args.dir,
             opt_in_desktop=list(args.opt_in_desktop or []),
+            opt_in_headless=list(args.opt_in_headless or []),
             enable_services=enable_services,
             start=not args.no_start,
             timeout=float(args.timeout),

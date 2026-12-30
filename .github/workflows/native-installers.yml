@@ -24,6 +24,7 @@ jobs:
         run: |
           python -m pip install -U pip pyinstaller
           python -m pip install .
+          python packaging/native/windows_import_lock.py
           pyinstaller --noconfirm --clean --onefile --name FireflyNexus packaging/native/entry.py
           mkdir -p dist/out
           cp dist/FireflyNexus.exe dist/out/FireflyNexus-windows-x64.exe
@@ -69,7 +70,7 @@ jobs:
           path: dist/out/
 
   linux:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v5
@@ -102,6 +103,20 @@ jobs:
           echo "ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0  /tmp/appimagetool" | sha256sum -c -
           chmod +x /tmp/appimagetool
           ARCH=x86_64 /tmp/appimagetool --appimage-extract-and-run dist/AppDir dist/out/FireflyNexus-linux-x86_64.AppImage
+      - name: Record required glibc
+        run: |
+          python - << 'PY'
+          import re, subprocess
+          text = subprocess.check_output(["objdump", "-T", "dist/firefly-nexus"], text=True, stderr=subprocess.STDOUT)
+          versions = sorted({tuple(int(p) for p in m.split(".")) for m in re.findall(r"GLIBC_([0-9.]+)", text)})
+          if not versions:
+              raise SystemExit("no GLIBC symbols found")
+          major, minor = versions[-1][0], versions[-1][1]
+          print(f"max glibc {major}.{minor}")
+          open("dist/out/GLIBC_MIN.txt", "w", encoding="utf-8").write(f"{major}.{minor}\n")
+          if (major, minor) > (2, 35):
+              raise SystemExit(f"glibc {major}.{minor} is newer than 2.35")
+          PY
       - name: Smoke-test Linux build
         run: |
           chmod +x dist/out/FireflyNexus-linux-x86_64.AppImage dist/firefly-nexus

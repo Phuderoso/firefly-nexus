@@ -135,6 +135,12 @@ _PAGE = """<!DOCTYPE html>
           desk.dataset.desktop = c.client_id;
           li.append(document.createTextNode(" "), desk, document.createTextNode(" Allow wake"));
         }
+        if (c.kind === "cli") {
+          const headless = document.createElement("input");
+          headless.type = "checkbox";
+          headless.dataset.headless = c.client_id;
+          li.append(document.createTextNode(" "), headless, document.createTextNode(" Allow paid headless Claude wake"));
+        }
         if (c.warning) {
           const warn = document.createElement("div");
           warn.className = "warn";
@@ -150,7 +156,8 @@ _PAGE = """<!DOCTYPE html>
       const clients = [...document.querySelectorAll("input[data-client]:checked")].map(el => ({
         client_id: el.dataset.client,
         participant: document.querySelector(`input[data-participant="${el.dataset.client}"]`).value,
-        opt_in_desktop: !!document.querySelector(`input[data-desktop="${el.dataset.client}"]:checked`)
+        opt_in_desktop: !!document.querySelector(`input[data-desktop="${el.dataset.client}"]:checked`),
+        opt_in_headless: !!document.querySelector(`input[data-headless="${el.dataset.client}"]:checked`)
       }));
       document.getElementById("result").textContent = "Connecting clients and checking the round trip…";
       const res = await fetch("/api/setup", {

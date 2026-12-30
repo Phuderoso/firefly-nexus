@@ -536,6 +536,94 @@ def _line_indent(t: str, i: int) -> str:
     return t[ls:k]
 
 
+def jsonc_remove(raw: str, path: list[str]) -> str | None:
+    """Remove one object member, keeping comments and the rest of the document."""
+    try:
+        start = _skip_ws(raw, 0)
+        if raw[start] != "{":
+            return None
+        obj = start
+        depth = 0
+        while True:
+            _end, members = _parse_object(raw, obj)
+            key = path[depth]
+            hit = [m for m in members if m[0] == key]
+            if not hit:
+                return None
+            if depth < len(path) - 1:
+                if raw[hit[-1][2]] != "{":
+                    return None
+                obj = hit[-1][2]
+                depth += 1
+                continue
+            _key, ks, _vs, ve = hit[-1]
+            left = ks
+            while left > obj and raw[left - 1] in " \t":
+                left -= 1
+            right = ve
+            after = _skip_ws(raw, right)
+            if after < len(raw) and raw[after] == ",":
+                right = after + 1
+            elif left > obj and raw[left - 1] == ",":
+                left -= 1
+            return raw[:left] + raw[right:]
+    except (ValueError, IndexError, KeyError):
+        return None
+
+
+def undo_setup_entry(path: Path, item: dict[str, Any]) -> str:
+    """Remove only the Nexus entry setup wrote, if the user has not edited that entry."""
+    if path.is_symlink() or not path.is_file():
+        return "missing"
+    mode = stat.S_IMODE(path.stat().st_mode)
+    raw = path.read_bytes().decode("utf-8")
+    fmt = str(item.get("fmt") or "json")
+    section = [str(part) for part in (item.get("section") or [])]
+    written = item.get("written")
+    if fmt == "toml":
+        try:
+            data = tomllib.loads(raw)
+        except tomllib.TOMLDecodeError:
+            return "left_unreadable"
+        current = ((data.get("mcp_servers") or {}).get(ENTRY_NAME))
+        if current != written:
+            return "left_edited_entry"
+        marker = "# added by firefly-nexus discover --apply"
+        start = raw.find(marker)
+        if start < 0:
+            return "left_missing_entry"
+        new_text = raw[:start].rstrip() + ("\n" if raw[:start].strip() else "")
+    else:
+        try:
+            data, jsonc = load_config_text(raw)
+        except ValueError:
+            return "left_unreadable"
+        node = _section_node(data, section) if section else None
+        current = node.get(ENTRY_NAME) if isinstance(node, dict) else None
+        if current != written:
+            return "left_edited_entry"
+        new_text = jsonc_remove(raw, section + [ENTRY_NAME]) if jsonc or "//" in raw or "/*" in raw else None
+        if new_text is None:
+            if isinstance(node, dict):
+                node.pop(ENTRY_NAME, None)
+            new_text = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
+        else:
+            try:
+                load_config_text(new_text)
+            except ValueError:
+                return "left_unreadable"
+    if item.get("created"):
+        try:
+            leftover, _ = load_config_text(new_text) if fmt != "toml" else (tomllib.loads(new_text or ""), False)
+        except ValueError:
+            leftover = None
+        if leftover in ({}, {"mcpServers": {}}, {"mcp_servers": {}}):
+            path.unlink()
+            return "removed_created_file"
+    _atomic_write(path, new_text, mode)
+    return "removed_entry"
+
+
 def jsonc_insert(raw: str, path: list[str], value: Any, expected: Any) -> str | None:
     """Insert path=value into a JSONC document as text, keeping comments and layout.
 

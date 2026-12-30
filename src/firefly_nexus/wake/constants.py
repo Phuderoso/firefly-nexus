@@ -64,11 +64,15 @@ SHELL_COMMANDS = frozenset(
 
 # Headless argv templates. The nudge is appended as a single argument.
 # Flags that skip tool approval are never included.
+# Only Claude can be limited to Nexus MCP tools in headless mode.
+# Gemini, Codex, and Cursor headless runs are not started by wake.
+NEXUS_MCP_TOOLS = (
+    "mcp__nexus__read_messages",
+    "mcp__nexus__send_message",
+    "mcp__nexus__mark_read",
+)
 HEADLESS_ARGV: dict[str, tuple[str, ...]] = {
-    "claude": ("claude", "-p"),
-    "gemini": ("gemini", "-p"),
-    "codex": ("codex", "exec"),
-    "cursor-agent": ("cursor-agent", "-p"),
+    "claude": ("claude", "-p", "--allowedTools", ",".join(NEXUS_MCP_TOOLS)),
 }
 
 CLI_BINARIES: dict[str, str] = {

@@ -134,11 +134,12 @@ class CliAdapter(WakeAdapter):
         if mode == "tmux":
             session = str(self.participant.get("tmux_session") or "")
             if not session:
-                mode = "headless"
-            elif not shutil.which("tmux"):
+                return {"ok": False, "adapter": self.adapter_id, "reason": "tmux_session_missing"}
+            if not shutil.which("tmux"):
                 return {"ok": False, "adapter": self.adapter_id, "reason": "tmux_missing"}
-            else:
-                return {"ok": True, "adapter": self.adapter_id, "mode": "tmux", "session": session}
+            return {"ok": True, "adapter": self.adapter_id, "mode": "tmux", "session": session}
+        if not self.participant.get("headless_opt_in"):
+            return {"ok": False, "adapter": self.adapter_id, "reason": "headless_opt_in_required"}
         resolved = binary if binary and Path(binary).is_file() else (shutil.which(binary) if binary else None)
         if not resolved:
             return {"ok": False, "adapter": self.adapter_id, "reason": "cli_missing", "binary": binary}
@@ -154,10 +155,14 @@ class CliAdapter(WakeAdapter):
 
     def wake(self, event: dict[str, Any]) -> dict[str, Any]:
         mode = str(self.participant.get("cli_mode") or "headless")
-        if os.name == "nt" or not str(self.participant.get("tmux_session") or ""):
-            mode = "headless"
-        if mode == "tmux":
+        if mode == "tmux" and str(self.participant.get("tmux_session") or "") and os.name != "nt":
             return self._wake_tmux()
+        if not self.participant.get("headless_opt_in"):
+            return {
+                "status": "wake_failed",
+                "reason": "headless_opt_in_required",
+                "fix": "Headless wake starts a paid unattended run. Opt in explicitly before using it.",
+            }
         return self._wake_headless()
 
     def _wake_tmux(self) -> dict[str, Any]:

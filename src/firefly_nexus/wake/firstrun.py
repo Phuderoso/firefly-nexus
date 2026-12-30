@@ -3,10 +3,17 @@
 from __future__ import annotations
 
 import sys
+import tomllib
 from pathlib import Path
 from typing import Any
 
-from firefly_nexus.bridge.discover import HOSTS, apply
+from firefly_nexus.bridge.discover import (
+    ENTRY_NAME,
+    HOSTS,
+    apply,
+    host_section,
+    load_config_text,
+)
 from firefly_nexus.bridge.hello import hello
 from firefly_nexus.wake.detect import detect
 from firefly_nexus.wake.launch import mcp_command, stable_executable
@@ -70,11 +77,14 @@ def first_run_setup(
             manifest["files"].append(str(stable))
 
     opted: list[str] = []
+    opted_headless: list[str] = []
     for item in selected:
         client_id = str(item.get("client_id") or "")
         participant = str(item.get("participant") or client_id).strip() or client_id
         if item.get("opt_in_desktop"):
             opted.append(client_id)
+        if item.get("opt_in_headless"):
+            opted_headless.append(client_id)
         if client_id in MANUAL_HOSTS or client_id not in by_id and client_id not in {h["host"] for h in HOSTS}:
             report["manual"].append(
                 {
@@ -109,13 +119,29 @@ def first_run_setup(
                 }
             )
             continue
-        backups = [row.get("backup") for row in applied.get("changed") or [] if row.get("backup")]
+        changed = [row for row in applied.get("changed") or [] if row.get("config") == str(config_path)]
+        written = None
+        section: list[str] = []
+        if config_path.is_file() and str(host.get("fmt") or "json") != "toml":
+            data, _ = load_config_text(config_path.read_text(encoding="utf-8"))
+            section = host_section(host, data)
+            node = data
+            for key in section:
+                node = node.get(key) if isinstance(node, dict) else None
+            written = node.get(ENTRY_NAME) if isinstance(node, dict) else None
+        elif config_path.is_file():
+            data = tomllib.loads(config_path.read_text(encoding="utf-8"))
+            written = (data.get("mcp_servers") or {}).get(ENTRY_NAME)
+            section = ["mcp_servers"]
         manifest["configs"].append(
             {
                 "client_id": client_id,
                 "path": str(config_path),
                 "created": created,
-                "backup": backups[0] if backups else None,
+                "fmt": str(host.get("fmt") or "json"),
+                "section": section,
+                "written": written,
+                "changed": bool(changed),
                 "participant": participant,
             }
         )
@@ -126,6 +152,7 @@ def first_run_setup(
         home=root,
         directory=box,
         opt_in_desktop=opted,
+        opt_in_headless=opted_headless,
         enable_services=enable_services,
         start=True,
         timeout=timeout,

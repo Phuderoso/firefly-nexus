@@ -10,6 +10,7 @@ import time
 from pathlib import Path
 from typing import Any
 
+from firefly_nexus.bridge.discover import undo_setup_entry
 from firefly_nexus.bridge.hello import hello
 from firefly_nexus.bridge.local_mcp import LocalMCP
 from firefly_nexus.wake.constants import PING_INSTRUCTION, PING_PREFIX, PROBE_AGENT
@@ -146,6 +147,7 @@ def setup_wake(
     home: str | Path | None = None,
     directory: str | Path | None = None,
     opt_in_desktop: list[str] | None = None,
+    opt_in_headless: list[str] | None = None,
     enable_services: bool = False,
     start: bool = True,
     timeout: float = 90.0,
@@ -155,7 +157,7 @@ def setup_wake(
     isolated_home = bool(home) if isolated is None else isolated
     root = resolve_home(home)
     box = mailbox_dir(root, directory)
-    detected = detect(home=root, opt_in_desktop=opt_in_desktop)
+    detected = detect(home=root, opt_in_desktop=opt_in_desktop, opt_in_headless=opt_in_headless)
     names = _participants(box)
     report: dict[str, Any] = {
         "ok": False,
@@ -214,6 +216,8 @@ def setup_wake(
                 row["cli_binary"] = client.get("cli_binary")
                 if mode == "tmux":
                     row["tmux_session"] = session
+                if mode == "headless":
+                    row["headless_opt_in"] = bool(client.get("headless_opt_in"))
             if adapter == "desktop-app":
                 row["desktop_app"] = client.get("desktop_app")
                 row["opt_in_desktop"] = True
@@ -385,13 +389,8 @@ def restore_wake(*, home: str | Path | None = None, dry_run: bool = False, isola
     restored_configs: list[str] = []
     for item in manifest.get("configs") or []:
         path = Path(str(item.get("path") or ""))
-        if item.get("created") and path.is_file() and not path.is_symlink():
-            path.unlink()
-            restored_configs.append(str(path))
-            continue
-        backup = Path(str(item.get("backup") or ""))
-        if backup.is_file() and not backup.is_symlink() and path.parent.is_dir() and not path.is_symlink():
-            path.write_bytes(backup.read_bytes())
+        result = undo_setup_entry(path, item)
+        if result in {"removed_entry", "removed_created_file"}:
             restored_configs.append(str(path))
     os_name = detect(home=root).get("os") or "linux"
     still_loaded: list[dict[str, Any]] = []

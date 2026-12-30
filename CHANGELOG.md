@@ -37,6 +37,10 @@ Version history for readers: https://firefly-nexus.limeprime.online/#changelog
 - macOS composer lookup stores `entire contents` before iterating, and a total lookup failure is reported instead of `no_composer`.
 - Wake services persist a PATH that includes Homebrew and other user binary directories.
 - Isolated restore unloads a launchd job only when that job belongs to the isolated home.
+- Client config restore removes only the Nexus entry setup added and keeps later edits.
+- Headless CLI wake requires explicit opt-in and does not start Gemini, Codex, or Cursor unattended runs.
+- The Linux AppImage is built on Ubuntu 22.04.
+- File locks use a Windows-safe helper so native Windows can import and lock without an fcntl shim.
 
 ## [0.3.3] - 2026-12-24
 

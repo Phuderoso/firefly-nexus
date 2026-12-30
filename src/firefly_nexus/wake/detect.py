@@ -153,7 +153,13 @@ def path_collisions() -> list[dict[str, str]]:
     return hits
 
 
-def choose_adapter(client: dict[str, Any], *, opt_in_desktop: set[str], os_name: str) -> dict[str, Any]:
+def choose_adapter(
+    client: dict[str, Any],
+    *,
+    opt_in_desktop: set[str],
+    os_name: str,
+    opt_in_headless: set[str] | None = None,
+) -> dict[str, Any]:
     client_id = str(client.get("client_id") or "")
     if client_id in EPHEMERAL_CLIENTS or client.get("session") == "ephemeral":
         return {
@@ -166,14 +172,30 @@ def choose_adapter(client: dict[str, Any], *, opt_in_desktop: set[str], os_name:
         binary = str(client.get("binary") or expected_cli_binary(client_id))
         resolved = shutil.which(binary) or binary
         session = str(client.get("tmux_session") or os.environ.get("FIREFLY_NEXUS_WAKE_TMUX_SESSION") or "")
-        mode = "tmux" if session and platform_cli_mode() == "tmux" else "headless"
+        opted_headless = client_id in (opt_in_headless or set())
+        if session and platform_cli_mode() == "tmux":
+            mode = "tmux"
+        elif opted_headless and binary == "claude":
+            mode = "headless"
+        else:
+            return {
+                "adapter": "passive",
+                "reason": "headless_opt_in_required",
+                "warning": (
+                    "No tmux session is set. Headless wake starts a paid unattended run, "
+                    "so it stays off until you opt in. Gemini, Codex, and Cursor headless "
+                    "runs are not used because they cannot be limited to Nexus tools."
+                ),
+                "verified": False,
+            }
         return {
             "adapter": "cli",
             "cli_mode": mode,
             "cli_binary": resolved,
             "tmux_session": session if mode == "tmux" else "",
+            "headless_opt_in": mode == "headless",
             "verified": False,
-            "note": "Headless flags are unverified for this client." if binary in {"gemini", "cursor-agent", "opencode"} else "",
+            "note": "Claude headless wake allows only Nexus MCP tools." if mode == "headless" else "",
         }
     if client.get("kind") == "desktop":
         if client_id not in opt_in_desktop and client.get("app_name") not in opt_in_desktop:
@@ -201,7 +223,12 @@ def choose_adapter(client: dict[str, Any], *, opt_in_desktop: set[str], os_name:
     return {"adapter": "passive", "reason": "no_wake_adapter", "verified": False}
 
 
-def detect(*, home: str | Path | None = None, opt_in_desktop: list[str] | None = None) -> dict[str, Any]:
+def detect(
+    *,
+    home: str | Path | None = None,
+    opt_in_desktop: list[str] | None = None,
+    opt_in_headless: list[str] | None = None,
+) -> dict[str, Any]:
     root = resolve_home(home)
     os_name = detect_os()
     graphical = bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY") or os_name in {"macos", "windows"})
@@ -223,9 +250,10 @@ def detect(*, home: str | Path | None = None, opt_in_desktop: list[str] | None =
                 if key in client:
                     current[key] = client[key]
     opted = {item.strip() for item in (opt_in_desktop or []) if item and item.strip()}
+    opted_headless = {item.strip() for item in (opt_in_headless or []) if item and item.strip()}
     chosen = []
     for client in by_id.values():
-        plan = choose_adapter(client, opt_in_desktop=opted, os_name=os_name)
+        plan = choose_adapter(client, opt_in_desktop=opted, opt_in_headless=opted_headless, os_name=os_name)
         row = dict(client)
         row.update(plan)
         row["strict_schema"] = client["client_id"] in STRICT_SCHEMA_CLIENTS

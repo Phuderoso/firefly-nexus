@@ -74,21 +74,25 @@ def test_detect_and_setup_never_save_tmux_without_a_session(tmp_path, monkeypatc
         )
     else:
         plan = claude
-    assert plan["cli_mode"] == "headless"
+    assert plan["adapter"] == "passive"
+    assert plan["reason"] == "headless_opt_in_required"
     assert plan["verified"] is False
     assert not plan.get("tmux_session")
 
     hello("claude-code", directory=str(mailbox))
     setup_wake(home=home, directory=mailbox, start=False, timeout=0.2, isolated=True)
     row = load_config(home)["participants"]["claude-code"]
-    assert row["cli_mode"] != "tmux" or row.get("tmux_session")
-    assert row.get("cli_mode") == "headless"
+    assert row.get("cli_mode") != "tmux"
+    assert row.get("adapter") == "passive"
     assert "tmux_session" not in row or row.get("tmux_session")
 
 
-def test_cli_probe_falls_back_when_tmux_session_is_empty():
+def test_cli_probe_does_not_start_headless_without_opt_in():
     probe = CliAdapter({"cli_mode": "tmux", "cli_binary": "claude", "tmux_session": ""}).probe()
-    assert probe.get("reason") != "tmux_session_missing"
+    assert probe.get("ok") is False
+    assert probe.get("reason") == "tmux_session_missing"
+    refused = CliAdapter({"cli_mode": "headless", "cli_binary": "claude"}).wake({})
+    assert refused["reason"] == "headless_opt_in_required"
 
 
 def test_isolated_restore_does_not_unload_a_foreign_job(tmp_path, monkeypatch):
