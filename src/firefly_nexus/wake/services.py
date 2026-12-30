@@ -79,7 +79,7 @@ def write_service(plan: dict[str, Any], os_name: str) -> None:
         )
         command = str(launcher)
         arguments = ""
-        text = f"""<?xml version="1.0" encoding="UTF-8"?>
+        text = f"""<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <Triggers><LogonTrigger><Enabled>true</Enabled></LogonTrigger></Triggers>
   <Principals><Principal id="Author"><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>

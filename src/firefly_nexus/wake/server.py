@@ -169,6 +169,8 @@ class WakeServer:
                     self._schedule_pending()
                 log_event("skipped", home=self.home, reason=decision["status"], pending=True)
                 return
+            with self._wake_lock:
+                self.guard.mark_woken(sender=sender, recipient=recipient, msg_id=msg_id)
             self._run_wake({"event": "nexus.wake", "dry_run": False}, sender, recipient, msg_id)
 
         if self._pending_timer is not None:

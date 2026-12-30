@@ -60,10 +60,24 @@ jobs:
       - name: Run wake tests on macOS
         run: |
           python -m pip install pytest
-          python -m pytest -q tests/test_wake_acceptance.py tests/test_wake_mac_regressions.py tests/test_wake_mac_round2.py tests/test_wake_round_trip.py tests/test_first_run.py tests/test_config_restore.py tests/test_wake_mac_round3.py tests/test_wake_final.py
+          python -m pytest -q tests/test_wake_acceptance.py tests/test_wake_mac_regressions.py tests/test_wake_mac_round2.py tests/test_wake_round_trip.py tests/test_first_run.py tests/test_config_restore.py tests/test_wake_mac_round3.py tests/test_wake_final.py tests/test_wake_review_final.py
       - name: Smoke-test macOS build
         run: |
           python packaging/native/smoke.py "dist/Firefly Nexus.app/Contents/MacOS/Firefly Nexus"
+      - name: Smoke-test the copied macOS service binary
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          from firefly_nexus.wake.launch import install_stable_copy
+          home = Path("dist/stable-home")
+          copied = install_stable_copy(Path("dist/Firefly Nexus.app/Contents/MacOS/Firefly Nexus"), home)
+          bundle = home / ".firefly-nexus" / "bin" / "Firefly Nexus.app"
+          extras = [path for path in bundle.rglob("*") if path.is_file() and path.name != "Firefly Nexus"]
+          if not extras:
+              raise SystemExit("stable copy is missing bundle files")
+          print(copied)
+          PY
+          python packaging/native/smoke.py "dist/stable-home/.firefly-nexus/bin/Firefly Nexus.app/Contents/MacOS/Firefly Nexus"
       - name: Checksum
         run: |
           cd dist/out

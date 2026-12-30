@@ -46,6 +46,11 @@ Version history for readers: https://firefly-nexus.limeprime.online/#changelog
 - Setup, doctor, and guided setup wait up to 120 seconds for a round-trip reply and return as soon as it arrives.
 - `wake setup --opt-in-headless` registers that participant on a fresh home.
 - Wake restore removes participant state files and headless diagnostic logs.
+- Headless wake in 0.4.0 is limited to cursor-agent, with the permission warning shown at opt-in.
+- Restore of a TOML config removes only the Nexus tables and keeps later user sections.
+- A frozen macOS service runs from a complete copy of the app bundle.
+- Desktop wake stays off for users in 0.4.0 unless a test-only switch is set.
+- Headless diagnostic logs keep exit status and timing by default. Full output needs `--headless-debug`.
 - The Linux AppImage is built on Ubuntu 22.04.
 - File locks use a Windows-safe helper so native Windows can import and lock without an fcntl shim.
 

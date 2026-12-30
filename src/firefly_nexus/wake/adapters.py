@@ -7,6 +7,8 @@ import os
 import platform
 import shutil
 import subprocess
+import threading
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -18,7 +20,6 @@ from firefly_nexus.wake.constants import (
     CLI_BINARIES,
     FIXED_NUDGE,
     FORBIDDEN_CLI_FLAGS,
-    HEADLESS_ARGV,
     SHELL_COMMANDS,
 )
 from firefly_nexus.wake.crypto import load_secret, sign
@@ -147,7 +148,11 @@ class CliAdapter(WakeAdapter):
         if not resolved:
             return {"ok": False, "adapter": self.adapter_id, "reason": "cli_missing", "binary": binary}
         binary = Path(resolved).name if Path(str(resolved)).is_file() else binary
-        if binary not in HEADLESS_ARGV and binary not in HEADLESS_CLIENTS and not self.participant.get("headless_argv"):
+        for suffix in (".exe", ".cmd", ".bat"):
+            if str(binary).lower().endswith(suffix):
+                binary = str(binary)[: -len(suffix)]
+                break
+        if binary not in HEADLESS_CLIENTS and not self.participant.get("headless_argv"):
             return {
                 "ok": False,
                 "adapter": self.adapter_id,
@@ -236,6 +241,10 @@ class CliAdapter(WakeAdapter):
 
     def _wake_headless(self) -> dict[str, Any]:
         binary = Path(str(self.participant.get("cli_binary") or "")).name
+        for suffix in (".exe", ".cmd", ".bat"):
+            if binary.lower().endswith(suffix):
+                binary = binary[: -len(suffix)]
+                break
         custom = self.participant.get("headless_argv")
         cwd = None
         extra_env = None
@@ -243,14 +252,17 @@ class CliAdapter(WakeAdapter):
             argv = list(custom) + [FIXED_NUDGE]
         elif binary in HEADLESS_CLIENTS and self.home is not None:
             mailbox = load_config(self.home).get("mailbox")
-            prepared = prepare_headless(binary, self.home, mailbox=Path(mailbox) if mailbox else None)
+            prepared = prepare_headless(
+                binary,
+                self.home,
+                mailbox=Path(mailbox) if mailbox else None,
+                agent=str(self.participant.get("name") or binary),
+            )
             if not prepared.get("ok"):
                 return {"status": "wake_failed", "reason": prepared.get("reason") or "headless_unverified"}
             argv = list(prepared["argv"])
             cwd = prepared.get("cwd")
             extra_env = prepared.get("env")
-        elif binary in HEADLESS_ARGV:
-            argv = list(HEADLESS_ARGV[binary]) + [FIXED_NUDGE]
         else:
             return {"status": "wake_failed", "reason": "headless_unverified"}
         if any(flag in FORBIDDEN_CLI_FLAGS for flag in argv):
@@ -262,16 +274,25 @@ class CliAdapter(WakeAdapter):
         env = os.environ.copy()
         if isinstance(extra_env, dict):
             env.update({str(key): str(value) for key, value in extra_env.items()})
+        pid_path = None
+        if self.home is not None:
+            pid_path = wake_dir(self.home) / "headless" / f"{binary}.pid"
+            if _headless_running(pid_path):
+                return {"status": "wake_failed", "reason": "headless_busy"}
         diag = None
+        debug = _headless_debug(self.home, self.participant)
+        started = time.monotonic()
         if self.home is not None:
             diag = wake_dir(self.home) / "logs" / f"headless-{binary}.log"
             diag.parent.mkdir(parents=True, exist_ok=True)
-        handle = diag.open("ab") if diag is not None else subprocess.DEVNULL
+            _rotate_headless_log(diag)
+            _append_headless_log(diag, "started")
+        capture = diag.open("ab") if debug and diag is not None else subprocess.DEVNULL
         try:
             proc = subprocess.Popen(
                 argv,
-                stdout=handle,
-                stderr=handle,
+                stdout=capture,
+                stderr=capture,
                 stdin=subprocess.DEVNULL,
                 shell=False,
                 start_new_session=True,
@@ -279,25 +300,29 @@ class CliAdapter(WakeAdapter):
                 env=env,
             )
         except OSError as exc:
-            if diag is not None:
-                handle.close()
+            if debug and diag is not None and capture is not subprocess.DEVNULL:
+                capture.close()
             return {"status": "wake_failed", "reason": type(exc).__name__}
+        if pid_path is not None:
+            pid_path.parent.mkdir(parents=True, exist_ok=True)
+            pid_path.write_text(str(proc.pid) + "\n", encoding="utf-8")
         try:
             code = proc.wait(timeout=1.5)
         except subprocess.TimeoutExpired:
-            if diag is not None:
-                handle.close()
-                try:
-                    diag.chmod(0o600)
-                except OSError:
-                    pass
+            if debug and diag is not None and capture is not subprocess.DEVNULL:
+                capture.close()
+            threading.Thread(
+                target=_reap_headless,
+                args=(proc, diag, pid_path, self.home, binary, started),
+                daemon=True,
+            ).start()
             return {"status": "woken", "mode": "headless", "detached": True}
+        if debug and diag is not None and capture is not subprocess.DEVNULL:
+            capture.close()
+        if pid_path is not None and pid_path.exists():
+            pid_path.unlink()
         if diag is not None:
-            handle.close()
-            try:
-                diag.chmod(0o600)
-            except OSError:
-                pass
+            _append_headless_log(diag, f"exit {code} elapsed_ms {int((time.monotonic() - started) * 1000)}")
         log_event("headless_exit", home=self.home, binary=binary, exit_status=code)
         if code != 0:
             return {"status": "wake_failed", "reason": "headless_exit", "exit_status": code}
@@ -330,6 +355,77 @@ class DesktopAdapter(WakeAdapter):
         if result.get("nudge") and result.get("nudge") != FIXED_NUDGE:
             return {"status": "wake_failed", "reason": "nudge_mismatch"}
         return result
+
+
+HEADLESS_TIMEOUT_SEC = 180.0
+HEADLESS_LOG_CAP = 256 * 1024
+
+
+def _headless_debug(home: Path | None, participant: dict[str, Any]) -> bool:
+    if participant.get("headless_debug"):
+        return True
+    if home is not None and load_config(home).get("headless_debug"):
+        return True
+    return os.environ.get("FIREFLY_NEXUS_WAKE_HEADLESS_DEBUG") == "1"
+
+
+def _headless_running(pid_path: Path) -> bool:
+    try:
+        pid = int(pid_path.read_text(encoding="utf-8").strip())
+    except (OSError, ValueError):
+        return False
+    try:
+        os.kill(pid, 0)
+    except OSError:
+        return False
+    return True
+
+
+def _rotate_headless_log(path: Path) -> None:
+    try:
+        if path.is_file() and path.stat().st_size > HEADLESS_LOG_CAP:
+            path.write_text("", encoding="utf-8")
+    except OSError:
+        return
+
+
+def _append_headless_log(path: Path, line: str) -> None:
+    _rotate_headless_log(path)
+    with path.open("a", encoding="utf-8") as handle:
+        handle.write(line + "\n")
+    try:
+        path.chmod(0o600)
+    except OSError:
+        pass
+
+
+def _reap_headless(
+    proc: subprocess.Popen[bytes],
+    diag: Path | None,
+    pid_path: Path | None,
+    home: Path | None,
+    binary: str,
+    started: float,
+) -> None:
+    try:
+        code = proc.wait(timeout=HEADLESS_TIMEOUT_SEC)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        try:
+            code = proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            code = -1
+        if diag is not None:
+            _append_headless_log(diag, "timeout")
+    if diag is not None:
+        elapsed_ms = int((time.monotonic() - started) * 1000)
+        _append_headless_log(diag, f"exit {code} elapsed_ms {elapsed_ms}")
+    if pid_path is not None and pid_path.exists():
+        try:
+            pid_path.unlink()
+        except OSError:
+            pass
+    log_event("headless_exit", home=home, binary=binary, exit_status=code)
 
 
 def build_adapter(participant: dict[str, Any], *, home: Path | None = None) -> WakeAdapter:

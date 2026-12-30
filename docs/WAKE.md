@@ -26,8 +26,9 @@ firefly-nexus wake gui
 Optional flags:
 
 - `--home DIR` and `--dir MAILBOX` for isolated installs
-- `--opt-in-desktop APP` (repeatable) to allow desktop-app wake
-- `--opt-in-headless CLIENT` (repeatable) to allow a paid headless wake and to register that participant
+- `--opt-in-desktop APP` is refused in 0.4.0 unless the test-only switch `FIREFLY_NEXUS_WAKE_DESKTOP_TEST=1` is set
+- `--opt-in-headless cursor-agent` to allow a paid headless wake and to register that participant
+- `--headless-debug` to keep full headless client output in the diagnostic log
 - `--timeout SEC` for the round-trip wait (default 120). Setup, doctor, and guided setup return as soon as the reply arrives.
 - `--yes` on setup and restore
 - `--dry-run` on setup and restore
@@ -42,8 +43,8 @@ participant appears in the setup and doctor reports.
 | id | When it is chosen | Notes |
 | --- | --- | --- |
 | `webhook` | The participant has its own HTTP endpoint | Signed POST, no redirects, SSRF checks |
-| `cli` | A terminal client is installed | tmux only when a target session is set. Headless wake starts only after explicit opt-in. Claude, Cursor CLI, Gemini CLI, Codex, and OpenCode each get a Nexus-owned profile that allows only Nexus MCP tools. Without that opt-in the client stays passive. |
-| `desktop-app` | A graphical app is installed **and** the owner opted in | Types only the fixed nudge. Never overwrites a draft. Never clicks approval dialogs. |
+| `cli` | A terminal client is installed | tmux only when a target session is set. In 0.4.0, headless wake is available only for cursor-agent, and only after explicit opt-in. The opt-in warning says Grep, Glob, and other MCP servers are not exclusively blocked. Claude, Gemini CLI, Codex, and OpenCode stay on tmux or passive. |
+| `desktop-app` | Kept in the code, and off for users in 0.4.0 | Hidden from the wizard. `--opt-in-desktop` is refused unless the test-only switch is set. On a real Mac, Cursor exposed no accessible text field. |
 | `passive` | Nothing else can wake the client | Explicit fallback with a visible warning |
 
 Unsupported platforms degrade to `passive` with a warning.
@@ -73,11 +74,29 @@ Headless `cursor-agent` on macOS was verified end to end with a real client:
 the signed ping woke the CLI, the client replied through Nexus, and the
 round trip completed.
 
+The cursor-agent headless profile is not an exclusive tool allow list. Cursor
+can deny `Read(**)`, but `Grep` and `Glob` are not covered by that token, and a
+deny of `Mcp(*:*)` would also deny Nexus because deny wins over allow. The
+opt-in warning says this in both the CLI and the wizard.
+
+By default the headless diagnostic log keeps only the exit status and timing.
+Full client output is kept only with `--headless-debug` or
+`FIREFLY_NEXUS_WAKE_HEADLESS_DEBUG=1`.
+
+Desktop wake is off for users in 0.4.0. The wizard hides the desktop opt-in,
+and `--opt-in-desktop` is refused unless `FIREFLY_NEXUS_WAKE_DESKTOP_TEST=1`.
+On a real Mac, Cursor exposed no accessible text field.
+
+Gemini.app for macOS is not documented by Google as accepting local stdio MCP
+servers. The official Gemini Apps help describes custom connectors as an MCP
+server URL, and only for the Gemini web and mobile apps. Antigravity documents
+stdio servers in `~/.gemini/config/mcp_config.json`, but that documentation is
+for Antigravity, not Gemini.app. First-run therefore leaves Gemini.app on
+manual steps. The local mailbox server in this repo is stdio only
+(`firefly-nexus mcp`). There is no local HTTP MCP transport for that mailbox.
+
 These items stay **unverified** until someone runs them against the real client:
 
-- Cursor project permissions can deny `Read(**)`. `Grep` and `Glob` are not covered by that token, and a deny of `Mcp(*:*)` would also deny Nexus because deny wins over allow. The Cursor headless profile is therefore not an exclusive tool allow list.
-- Gemini admin policy denies other MCP servers at a lower priority than the Nexus allow rules. Codex uses a dedicated `CODEX_HOME` that contains only the Nexus server. OpenCode project permissions deny read, edit, and bash; other MCP servers from a global OpenCode config are not exclusively blocked. These headless profiles have not been re-run against the real CLIs in this round.
-- A dedicated `CODEX_HOME` does not contain the user's login by itself. Wake links `auth.json` from the real Codex home when that file exists.
 - Gemini CLI headless `-p`
 - ChatGPT desktop wake
 - Cursor and Zed composer labels

@@ -110,11 +110,13 @@ def test_headless_profiles_always_set_local_dir(tmp_path, monkeypatch):
     mailbox = tmp_path / "mailbox"
     home.mkdir()
     monkeypatch.setattr("firefly_nexus.wake.headless.approve_cursor_mcp", lambda profile: {"ok": True})
-    for binary in ("claude", "cursor-agent", "gemini", "codex", "opencode"):
-        prepared = prepare_headless(binary, home, mailbox=mailbox)
-        assert prepared["ok"] is True
-        assert prepared["env"]["FIREFLY_NEXUS_LOCAL_DIR"] == str(mailbox)
-        assert prepared["env"]["FIREFLY_NEXUS_HOME"] == str(home)
+    prepared = prepare_headless("cursor-agent", home, mailbox=mailbox, agent="local-agent")
+    assert prepared["ok"] is True
+    assert prepared["env"]["FIREFLY_NEXUS_LOCAL_DIR"] == str(mailbox)
+    assert prepared["env"]["FIREFLY_NEXUS_HOME"] == str(home)
+    assert prepared["env"]["FIREFLY_NEXUS_AGENT"] == "local-agent"
+    for binary in ("claude", "gemini", "codex", "opencode"):
+        assert prepare_headless(binary, home, mailbox=mailbox)["ok"] is False
 
 
 def test_restore_removes_leftover_secret_files(tmp_path):

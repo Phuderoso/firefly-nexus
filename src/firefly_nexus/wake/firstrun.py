@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import platform
 import sys
 import tomllib
 from pathlib import Path
@@ -16,7 +17,7 @@ from firefly_nexus.bridge.discover import (
 )
 from firefly_nexus.bridge.hello import hello
 from firefly_nexus.wake.constants import DEFAULT_ROUND_TRIP_TIMEOUT_SEC
-from firefly_nexus.wake.detect import detect
+from firefly_nexus.wake.detect import desktop_wake_allowed, detect
 from firefly_nexus.wake.launch import mcp_command, stable_executable
 from firefly_nexus.wake.paths import mailbox_dir, resolve_home
 from firefly_nexus.wake.setup import setup_wake
@@ -31,8 +32,21 @@ def _host_config_path(home: Path, client_id: str) -> Path | None:
     for host in HOSTS:
         if host["host"] != client_id:
             continue
-        for rel in host.get("paths") or []:
-            return home / rel
+        rels = [str(rel) for rel in (host.get("paths") or [])]
+        candidates = [home / rel for rel in rels]
+        for path in candidates:
+            if path.is_file():
+                return path
+        system = platform.system()
+        for rel, path in zip(rels, candidates, strict=True):
+            if system == "Darwin" and rel.startswith("Library/"):
+                return path
+            if system == "Windows" and rel.startswith("AppData/"):
+                return path
+        for rel, path in zip(rels, candidates, strict=True):
+            if not rel.startswith("Library/") and not rel.startswith("AppData/"):
+                return path
+        return candidates[0] if candidates else None
     return None
 
 
@@ -79,13 +93,30 @@ def first_run_setup(
 
     opted: list[str] = []
     opted_headless: list[str] = []
+    client_map: dict[str, str] = {}
     for item in selected:
         client_id = str(item.get("client_id") or "")
         participant = str(item.get("participant") or client_id).strip() or client_id
-        if item.get("opt_in_desktop"):
+        client_map[participant] = client_id
+        if item.get("opt_in_desktop") and desktop_wake_allowed():
             opted.append(client_id)
         if item.get("opt_in_headless"):
             opted_headless.append(client_id)
+        detected_client = by_id.get(client_id) or {}
+        if detected_client.get("kind") == "desktop" and not detected_client.get("mcp_config", True):
+            hello(participant, directory=str(box), platform=client_id)
+            manifest["participants"].append(participant)
+            report["manual"].append(
+                {
+                    "client_id": client_id,
+                    "participant": participant,
+                    "steps": (
+                        f"{detected_client.get('app_name') or client_id} has no automatic Nexus mailbox config. "
+                        "Connect the local mailbox manually. Desktop wake stays off in 0.4.0."
+                    ),
+                }
+            )
+            continue
         if client_id in MANUAL_HOSTS or client_id not in by_id and client_id not in {h["host"] for h in HOSTS}:
             report["manual"].append(
                 {
@@ -171,6 +202,7 @@ def first_run_setup(
         start=True,
         timeout=timeout,
         isolated=bool(home),
+        client_map=client_map,
     )
     servers = wake.pop("_servers", [])
     for server in servers:

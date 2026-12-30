@@ -130,23 +130,34 @@ _PAGE = """<!DOCTYPE html>
         name.dataset.participant = c.client_id;
         name.value = c.client_id;
         li.append(pick, document.createTextNode(" " + c.client_id + " as "), name);
-        if (c.kind === "desktop") {
+        if (c.kind === "desktop" && data.desktop_wake_enabled) {
           const desk = document.createElement("input");
           desk.type = "checkbox";
           desk.dataset.desktop = c.client_id;
           li.append(document.createTextNode(" "), desk, document.createTextNode(" Allow wake"));
         }
-        if (c.kind === "cli") {
+        if (c.kind === "cli" && c.client_id === "cursor-agent") {
           const headless = document.createElement("input");
           headless.type = "checkbox";
           headless.dataset.headless = c.client_id;
-          li.append(document.createTextNode(" "), headless, document.createTextNode(" Allow paid headless Claude wake"));
+          const note = document.createElement("div");
+          note.className = "warn";
+          note.hidden = true;
+          note.textContent = "cursor-agent headless wake can still use Grep and Glob, and it can still reach other MCP servers. The allow list is not exclusive.";
+          headless.onchange = () => { note.hidden = !headless.checked; };
+          li.append(document.createTextNode(" "), headless, document.createTextNode(" Allow paid headless cursor-agent wake"), note);
         }
         if (c.warning) {
           const warn = document.createElement("div");
           warn.className = "warn";
           warn.textContent = c.warning;
           li.append(warn);
+        }
+        if (c.kind === "desktop" && c.mcp_config === false) {
+          const manual = document.createElement("div");
+          manual.className = "warn";
+          manual.textContent = (c.app_name || c.client_id) + " has no automatic Nexus mailbox config. Desktop wake needs a manually connected mailbox.";
+          li.append(manual);
         }
         list.append(li);
       }

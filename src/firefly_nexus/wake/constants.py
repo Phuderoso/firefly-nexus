@@ -64,8 +64,7 @@ SHELL_COMMANDS = frozenset(
 
 # Headless argv templates. The nudge is appended as a single argument.
 # Flags that skip tool approval are never included.
-# Only Claude can be limited to Nexus MCP tools in headless mode.
-# Gemini, Codex, and Cursor headless runs are not started by wake.
+# In 0.4.0 only cursor-agent headless wake is enabled, and only after opt-in.
 NEXUS_MCP_TOOLS = (
     "mcp__nexus__read_messages",
     "mcp__nexus__send_message",

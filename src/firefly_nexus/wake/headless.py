@@ -12,7 +12,7 @@ from firefly_nexus.wake.constants import FIXED_NUDGE, NEXUS_MCP_TOOLS
 from firefly_nexus.wake.launch import mcp_command
 from firefly_nexus.wake.paths import wake_dir
 
-HEADLESS_CLIENTS = frozenset({"claude", "cursor-agent", "gemini", "codex", "opencode"})
+HEADLESS_CLIENTS = frozenset({"cursor-agent"})
 
 
 def profile_dir(home: Path, binary: str) -> Path:
@@ -21,7 +21,13 @@ def profile_dir(home: Path, binary: str) -> Path:
     return path
 
 
-def prepare_headless(binary: str, home: Path, *, mailbox: Path | None = None) -> dict[str, Any]:
+def prepare_headless(
+    binary: str,
+    home: Path,
+    *,
+    mailbox: Path | None = None,
+    agent: str | None = None,
+) -> dict[str, Any]:
     """Write a Nexus-owned working directory and return argv, cwd, and env."""
     if binary not in HEADLESS_CLIENTS:
         return {"ok": False, "reason": "headless_unverified"}
@@ -29,7 +35,7 @@ def prepare_headless(binary: str, home: Path, *, mailbox: Path | None = None) ->
     command = mcp_command(home)
     mailbox_path = mailbox or (home / ".firefly-nexus" / "local-mailbox")
     env_extra = {
-        "FIREFLY_NEXUS_AGENT": binary,
+        "FIREFLY_NEXUS_AGENT": agent or binary,
         "FIREFLY_NEXUS_HOME": str(home),
         "FIREFLY_NEXUS_LOCAL_DIR": str(mailbox_path),
     }

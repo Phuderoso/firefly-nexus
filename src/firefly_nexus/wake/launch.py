@@ -10,13 +10,28 @@ from pathlib import Path
 from firefly_nexus.wake.paths import data_dir
 
 
-def stable_executable(home: str | Path | None = None) -> Path:
-    """Copy a frozen or temporary binary into the Nexus data directory."""
-    source = Path(sys.executable or "python3")
-    if not getattr(sys, "frozen", False):
-        return source
+def app_bundle_for(executable: Path) -> Path | None:
+    """Return the .app bundle that contains a macOS executable, if any."""
+    resolved = executable.resolve()
+    if resolved.parent.name == "MacOS" and resolved.parent.parent.name == "Contents":
+        bundle = resolved.parent.parent.parent
+        if bundle.suffix == ".app":
+            return bundle
+    return None
+
+
+def install_stable_copy(source: Path, home: str | Path | None = None) -> Path:
+    """Copy a frozen binary, or a whole macOS .app bundle, into the Nexus data directory."""
     dest_dir = data_dir(home) / "bin"
     dest_dir.mkdir(parents=True, exist_ok=True)
+    bundle = app_bundle_for(source)
+    if bundle is not None:
+        dest_bundle = dest_dir / bundle.name
+        if dest_bundle.resolve() != bundle.resolve():
+            if dest_bundle.exists():
+                shutil.rmtree(dest_bundle)
+            shutil.copytree(bundle, dest_bundle, symlinks=True)
+        return dest_bundle / "Contents" / "MacOS" / source.name
     dest = dest_dir / ("firefly-nexus.exe" if os.name == "nt" else "firefly-nexus")
     if source.resolve() != dest.resolve():
         shutil.copy2(source, dest)
@@ -25,6 +40,14 @@ def stable_executable(home: str | Path | None = None) -> Path:
         except OSError:
             pass
     return dest
+
+
+def stable_executable(home: str | Path | None = None) -> Path:
+    """Copy a frozen or temporary binary into the Nexus data directory."""
+    source = Path(sys.executable or "python3")
+    if not getattr(sys, "frozen", False):
+        return source
+    return install_stable_copy(source, home)
 
 
 def wake_serve_argv(participant: str, home: str | Path) -> list[str]:

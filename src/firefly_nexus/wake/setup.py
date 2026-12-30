@@ -54,14 +54,22 @@ def _free_port() -> int:
     return port
 
 
-def _register_opted_participants(directory: Path, *groups: list[str] | None) -> None:
+def _register_opted_participants(
+    directory: Path,
+    *groups: list[str] | None,
+    client_map: dict[str, str] | None = None,
+) -> None:
     seen: set[str] = set()
+    existing = set(_participants(directory))
+    mapped_clients = set((client_map or {}).values())
     for group in groups:
         for raw in group or []:
             name = str(raw).strip()
             if not name or name in seen or name == PROBE_AGENT:
                 continue
             seen.add(name)
+            if name in existing or name in mapped_clients:
+                continue
             hello(name, directory=str(directory), platform=name)
 
 
@@ -74,7 +82,16 @@ def _participants(directory: Path) -> list[str]:
     return [name for name in names if name != PROBE_AGENT]
 
 
-def _map_client_for_participant(name: str, clients: list[dict[str, Any]]) -> dict[str, Any] | None:
+def _map_client_for_participant(
+    name: str,
+    clients: list[dict[str, Any]],
+    client_map: dict[str, str] | None = None,
+) -> dict[str, Any] | None:
+    mapped = (client_map or {}).get(name)
+    if mapped:
+        for client in clients:
+            if str(client.get("client_id") or "") == mapped:
+                return client
     folded = name.strip().lower().replace(" ", "-")
     exact = []
     partial = []
@@ -179,6 +196,8 @@ def setup_wake(
     timeout: float = DEFAULT_ROUND_TRIP_TIMEOUT_SEC,
     dry_run: bool = False,
     isolated: bool | None = None,
+    client_map: dict[str, str] | None = None,
+    headless_debug: bool = False,
 ) -> dict[str, Any]:
     isolated_home = bool(home) if isolated is None else isolated
     root = resolve_home(home)
@@ -199,7 +218,7 @@ def setup_wake(
     }
     if dry_run:
         for name in names:
-            client = _map_client_for_participant(name, detected["clients"])
+            client = _map_client_for_participant(name, detected["clients"], client_map)
             adapter = (client or {}).get("adapter") or "passive"
             report["participants"].append(
                 {
@@ -213,7 +232,7 @@ def setup_wake(
         report["dry_run"] = True
         return report
 
-    _register_opted_participants(box, opt_in_desktop, opt_in_headless)
+    _register_opted_participants(box, opt_in_desktop, opt_in_headless, client_map=client_map)
     names = _participants(box)
     cfg = load_config(root)
     manifest = load_manifest(root)
@@ -225,7 +244,7 @@ def setup_wake(
 
     planned_rows: dict[str, Any] = {}
     for name in names:
-        client = _map_client_for_participant(name, detected["clients"])
+        client = _map_client_for_participant(name, detected["clients"], client_map)
         adapter = "passive"
         row: dict[str, Any] = {
             "name": name,
@@ -291,6 +310,7 @@ def setup_wake(
 
     cfg["participants"] = planned_rows
     cfg["mailbox"] = str(box)
+    cfg["headless_debug"] = bool(headless_debug)
     save_config(cfg, root)
     if enable_services:
         for plan in manifest.get("services") or []:
@@ -457,7 +477,7 @@ def restore_wake(*, home: str | Path | None = None, dry_run: bool = False, isola
         if result in {"removed_entry", "removed_created_file"}:
             restored_configs.append(str(path))
         backup = Path(str(item.get("backup") or ""))
-        if backup.is_file() and not backup.is_symlink():
+        if result in {"removed_entry", "removed_created_file"} and backup.is_file() and not backup.is_symlink():
             backup.unlink()
             removed.append(str(backup))
     os_name = detect(home=root).get("os") or "linux"

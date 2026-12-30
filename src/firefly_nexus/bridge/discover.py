@@ -571,8 +571,38 @@ def jsonc_remove(raw: str, path: list[str]) -> str | None:
         return None
 
 
+def toml_remove_nexus_block(raw: str) -> str | None:
+    """Drop only the Nexus tables that discover appended, keeping later user tables."""
+    marker = "# added by firefly-nexus discover --apply"
+    if marker not in raw:
+        return None
+    kept: list[str] = []
+    skipping = False
+    found = False
+    for line in raw.splitlines(keepends=True):
+        stripped = line.strip()
+        if stripped == marker:
+            skipping = True
+            found = True
+            continue
+        if skipping:
+            if stripped.startswith("[") and not (
+                stripped == "[mcp_servers.nexus]" or stripped.startswith("[mcp_servers.nexus.")
+            ):
+                skipping = False
+                kept.append(line)
+            continue
+        kept.append(line)
+    if not found:
+        return None
+    text = "".join(kept)
+    return text.rstrip() + ("\n" if text.strip() else "")
+
+
 def undo_setup_entry(path: Path, item: dict[str, Any]) -> str:
     """Remove only the Nexus entry setup wrote, if the user has not edited that entry."""
+    if item.get("changed") is False:
+        return "left_preexisting"
     if path.is_symlink() or not path.is_file():
         return "missing"
     mode = stat.S_IMODE(path.stat().st_mode)
@@ -588,11 +618,16 @@ def undo_setup_entry(path: Path, item: dict[str, Any]) -> str:
         current = ((data.get("mcp_servers") or {}).get(ENTRY_NAME))
         if current != written:
             return "left_edited_entry"
-        marker = "# added by firefly-nexus discover --apply"
-        start = raw.find(marker)
-        if start < 0:
+        removed = toml_remove_nexus_block(raw)
+        if removed is None:
             return "left_missing_entry"
-        new_text = raw[:start].rstrip() + ("\n" if raw[:start].strip() else "")
+        try:
+            leftover = tomllib.loads(removed or "")
+        except tomllib.TOMLDecodeError:
+            return "left_unreadable"
+        if (leftover.get("mcp_servers") or {}).get(ENTRY_NAME) is not None:
+            return "left_unreadable"
+        new_text = removed
     else:
         try:
             data, jsonc = load_config_text(raw)

@@ -8,7 +8,7 @@ import sys
 from typing import Any
 
 from firefly_nexus.wake.constants import DEFAULT_ROUND_TRIP_TIMEOUT_SEC
-from firefly_nexus.wake.detect import detect
+from firefly_nexus.wake.detect import desktop_wake_allowed, detect
 from firefly_nexus.wake.gui import run_guided_setup
 from firefly_nexus.wake.server import serve_participant
 from firefly_nexus.wake.setup import doctor_wake, restore_wake, setup_wake, status_wake
@@ -42,7 +42,8 @@ def main(argv: list[str] | None = None) -> int:
     setup_p.add_argument("--yes", action="store_true", help="Apply setup without prompting")
     setup_p.add_argument("--dry-run", action="store_true")
     setup_p.add_argument("--opt-in-desktop", action="append", default=[], help="Allow desktop wake for this app id")
-    setup_p.add_argument("--opt-in-headless", action="append", default=[], help="Allow a paid headless Claude wake for this client id")
+    setup_p.add_argument("--opt-in-headless", action="append", default=[], help="Allow paid headless wake for cursor-agent")
+    setup_p.add_argument("--headless-debug", action="store_true", help="Keep full headless client output in the diagnostic log")
     setup_p.add_argument("--enable-services", action="store_true", help="Load and start wake services after writing them")
     setup_p.add_argument("--no-enable-services", action="store_true", help="Write service files without loading the OS scheduler")
     setup_p.add_argument("--timeout", type=float, default=DEFAULT_ROUND_TRIP_TIMEOUT_SEC)
@@ -67,7 +68,27 @@ def main(argv: list[str] | None = None) -> int:
         if not args.yes and not args.dry_run:
             print("wake setup needs --yes (or --dry-run).", file=sys.stderr)
             return 2
+        if args.opt_in_desktop:
+            if not desktop_wake_allowed():
+                print(
+                    "Desktop wake is off in 0.4.0. --opt-in-desktop is refused unless the test-only switch is set.",
+                    file=sys.stderr,
+                )
+                return 2
         enable_services = bool(args.enable_services) or (bool(args.yes) and not args.home and not args.no_enable_services)
+        opted_headless = list(args.opt_in_headless or [])
+        if "cursor-agent" in opted_headless:
+            print(
+                "cursor-agent headless wake can still use Grep and Glob, and it can still reach other MCP servers. "
+                "The allow list is not exclusive.",
+                file=sys.stderr,
+            )
+        for client_id in opted_headless:
+            if client_id != "cursor-agent":
+                print(
+                    f"Headless wake is available only for cursor-agent in 0.4.0. {client_id} stays on tmux or passive.",
+                    file=sys.stderr,
+                )
         payload = setup_wake(
             home=args.home,
             directory=args.dir,
@@ -78,6 +99,7 @@ def main(argv: list[str] | None = None) -> int:
             timeout=float(args.timeout),
             dry_run=bool(args.dry_run),
             isolated=bool(args.home),
+            headless_debug=bool(args.headless_debug),
         )
         servers = payload.pop("_servers", [])
         _emit(payload, as_json)

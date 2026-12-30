@@ -18,6 +18,24 @@ from firefly_nexus.wake.constants import (
 from firefly_nexus.wake.desktop import select_backend
 from firefly_nexus.wake.paths import resolve_home
 
+HEADLESS_PERMISSION_WARNING = (
+    "cursor-agent headless wake can still use Grep and Glob, and it can still reach other MCP servers. "
+    "The allow list is not exclusive."
+)
+
+
+def desktop_wake_allowed() -> bool:
+    """Desktop wake stays off for users in 0.4.0 unless the test-only switch is set."""
+    return os.environ.get("FIREFLY_NEXUS_WAKE_DESKTOP_TEST") == "1"
+
+
+def _cli_stem(binary: str) -> str:
+    name = Path(binary).name.lower()
+    for suffix in (".exe", ".cmd", ".bat"):
+        if name.endswith(suffix):
+            return name[: -len(suffix)]
+    return name
+
 
 def detect_os() -> str:
     system = platform.system().lower()
@@ -77,8 +95,14 @@ def _desktop_candidates(home: Path, os_name: str) -> list[dict[str, Any]]:
                 "path": str(hit),
                 "session": "persistent",
                 "app_name": DESKTOP_APPS.get(client_id, {}).get(os_name, client_id),
+                "mcp_config": client_id in {host["host"] for host in HOSTS},
             }
         )
+        if not found[-1]["mcp_config"]:
+            found[-1]["warning"] = (
+                f"{found[-1]['app_name']} has no automatic Nexus mailbox config. "
+                "Desktop wake needs a manually connected mailbox before a round trip can succeed."
+            )
     return found
 
 
@@ -175,8 +199,18 @@ def choose_adapter(
         opted_headless = client_id in (opt_in_headless or set())
         if session and platform_cli_mode() == "tmux":
             mode = "tmux"
-        elif opted_headless and binary in {"claude", "cursor-agent", "gemini", "codex", "opencode"}:
+        elif opted_headless and _cli_stem(binary) == "cursor-agent":
             mode = "headless"
+        elif opted_headless:
+            return {
+                "adapter": "passive",
+                "reason": "headless_disabled",
+                "warning": (
+                    "Headless wake is available only for cursor-agent in 0.4.0. "
+                    "tmux mode is unchanged for this client."
+                ),
+                "verified": False,
+            }
         else:
             return {
                 "adapter": "passive",
@@ -194,9 +228,17 @@ def choose_adapter(
             "tmux_session": session if mode == "tmux" else "",
             "headless_opt_in": mode == "headless",
             "verified": False,
-            "note": "Claude headless wake allows only Nexus MCP tools." if mode == "headless" else "",
+            "note": HEADLESS_PERMISSION_WARNING if mode == "headless" else "",
+            "warning": HEADLESS_PERMISSION_WARNING if mode == "headless" else "",
         }
     if client.get("kind") == "desktop":
+        if not desktop_wake_allowed():
+            return {
+                "adapter": "passive",
+                "reason": "desktop_wake_disabled",
+                "warning": "Desktop wake is off in 0.4.0 until a real client test enables it.",
+                "verified": False,
+            }
         if client_id not in opt_in_desktop and client.get("app_name") not in opt_in_desktop:
             return {
                 "adapter": "passive",
@@ -213,12 +255,15 @@ def choose_adapter(
                 "warning": probe.get("warning") or probe.get("fix") or "Desktop wake is unavailable; falling back to passive.",
                 "verified": False,
             }
-        return {
+        chosen = {
             "adapter": "desktop-app",
             "desktop_app": client.get("app_name"),
             "opt_in_desktop": True,
             "verified": False,
         }
+        if client.get("warning"):
+            chosen["warning"] = client["warning"]
+        return chosen
     return {"adapter": "passive", "reason": "no_wake_adapter", "verified": False}
 
 
@@ -260,6 +305,7 @@ def detect(
     chosen.sort(key=lambda item: item["client_id"])
     return {
         "ok": True,
+        "desktop_wake_enabled": desktop_wake_allowed(),
         "os": os_name,
         "graphical_session": graphical,
         "clients": chosen,
