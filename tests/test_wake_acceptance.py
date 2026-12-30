@@ -122,7 +122,11 @@ def _wait_typed(fake, count: int, timeout: float = 2.0) -> list:
     deadline = time.time() + timeout
     typed: list = []
     while time.time() < deadline:
-        typed = json.loads(fake.read_text()).get("typed") or []
+        try:
+            typed = json.loads(fake.read_text()).get("typed") or []
+        except json.JSONDecodeError:
+            # The fake desktop rewrites this file in place; retry mid-write.
+            typed = []
         if len(typed) >= count:
             return typed
         time.sleep(0.05)
