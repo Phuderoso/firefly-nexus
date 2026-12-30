@@ -16,7 +16,7 @@ against loopback names, requires a CSRF token on API calls, and rejects a
 foreign Origin.
 
 The optional local HTTP MCP transport (`firefly-nexus mcp-http`) is off unless
-invoked. It binds to loopback only, requires a per-participant bearer token
+invoked. It binds to loopback only (`127.0.0.1`, `localhost`, or `::1`), requires a per-participant bearer token
 compared in constant time, and stores that token as a 0600 file. The token
 selects the participant identity. Host and Origin are checked so a remote page
 cannot reach the mailbox through DNS rebinding. Request bodies are capped at

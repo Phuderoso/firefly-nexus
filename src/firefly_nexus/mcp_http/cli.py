@@ -45,7 +45,7 @@ def main(argv: list[str] | None = None) -> int:
     serve_p.add_argument("--participant", default=None, help="Create this participant token if it does not exist")
 
     setup_p.add_argument("--participant", required=True)
-    setup_p.add_argument("--port", type=int, default=DEFAULT_PORT)
+    setup_p.add_argument("--port", type=int, default=None, help=f"Listen port (default {DEFAULT_PORT} or saved config)")
     setup_p.add_argument("--yes", action="store_true")
     setup_p.add_argument("--dry-run", action="store_true")
     setup_p.add_argument("--enable-services", action="store_true")
@@ -72,7 +72,7 @@ def main(argv: list[str] | None = None) -> int:
                 participant=args.participant,
                 home=args.home,
                 directory=args.dir,
-                port=int(args.port),
+                port=args.port,
                 enable_services=enable,
                 dry_run=bool(args.dry_run),
                 isolated=bool(args.home),
@@ -102,7 +102,7 @@ def main(argv: list[str] | None = None) -> int:
                     {
                         "ok": True,
                         "command": "mcp-http.serve",
-                        "listen": "127.0.0.1",
+                        "listen": server.host if server.host != "localhost" else "127.0.0.1",
                         "port": server.port,
                         "url": server.url,
                     },

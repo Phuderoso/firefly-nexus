@@ -5,14 +5,17 @@ Gemini.app on macOS, only accept an MCP URL. `firefly-nexus mcp-http` is the
 opt-in loopback Streamable HTTP transport for that case. It exposes the same
 tools as `firefly-nexus mcp` and reuses that handler.
 
-The listener binds to `127.0.0.1` on port 17321 unless `--port` is set. If that
-port is taken, serve fails instead of picking another port. Each participant
-has a random bearer token in a 0600 file named from the exact participant
-string. The token selects the participant identity. Host and Origin are
-checked, bodies are capped, sessions expire when idle and are capped per
-participant, and the server does not log tokens or message bodies. `initialize`
-is not rejected for an unknown `MCP-Protocol-Version` header; later requests
-may carry `2025-11-25`.
+The listener binds to `127.0.0.1` on port 17321 unless `--port` is set.
+`--host ::1` binds the IPv6 loopback address. If that port is taken, serve
+fails instead of picking another port. Each participant has a random bearer
+token in a 0600 file named from the exact participant string. The token
+selects the participant identity. Host and Origin are checked, bodies are
+capped, sessions expire when idle and are capped per participant, and the
+server does not log tokens or message bodies. `initialize` is not rejected
+for an unknown `MCP-Protocol-Version` header; later requests may carry
+`2025-11-25`. After a 404 for an expired session, the client can
+`initialize` again on the same HTTP/1.1 connection. A JSON-RPC batch larger
+than 20 items is rejected.
 
 Desktop wake stays gated off.
 
@@ -38,7 +41,8 @@ The printed object matches the Gemini.app shape:
 ```
 
 `--home`, `--dir`, and `--port` keep the instance isolated from the default
-mailbox and from any user service.
+mailbox and from any user service. A later `mcp-http setup` for another
+participant keeps the saved `--port` and `--dir` when those flags are omitted.
 
 ## User service
 

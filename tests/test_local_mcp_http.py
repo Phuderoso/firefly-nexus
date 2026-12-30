@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
+import socket
 import stat
 import subprocess
 import sys
@@ -21,7 +23,12 @@ from firefly_nexus.cli import main
 from firefly_nexus.mcp_http.paths import token_path
 from firefly_nexus.mcp_http.server import MCPHttpError, MCPHttpServer, serve_in_thread
 from firefly_nexus.mcp_http.setup import connector_entry, restore_http, setup_http
-from firefly_nexus.mcp_http.store import DEFAULT_PORT, read_token, save_manifest
+from firefly_nexus.mcp_http.store import (
+    DEFAULT_PORT,
+    load_config,
+    read_token,
+    save_manifest,
+)
 from firefly_nexus.wake.detect import desktop_wake_allowed
 
 
@@ -485,3 +492,214 @@ def test_default_port_and_taken_port_fail_clearly(tmp_path):
             )
     finally:
         holder.shutdown()
+
+
+def _keepalive_request(conn, server, token, payload, *, session=None, protocol=None, host=None, origin=None, path="/mcp"):
+    body = json.dumps(payload).encode("utf-8")
+    headers = {
+        "Host": host or f"127.0.0.1:{server.port}",
+        "Content-Type": "application/json",
+        "Content-Length": str(len(body)),
+        "Connection": "keep-alive",
+    }
+    if token is not None:
+        headers["Authorization"] = "Bearer " + token
+    if session is not None:
+        headers["Mcp-Session-Id"] = session
+    if protocol is not None:
+        headers["MCP-Protocol-Version"] = protocol
+    if origin is not None:
+        headers["Origin"] = origin
+    conn.request("POST", path, body=body, headers=headers)
+    resp = conn.getresponse()
+    raw = resp.read()
+    parsed = json.loads(raw.decode("utf-8")) if raw else None
+    return resp.status, parsed, dict(resp.headers)
+
+
+def test_keepalive_reinitialize_after_unknown_session(http_box):
+    _home, _mailbox, server, tokens = http_box
+    conn = HTTPConnection("127.0.0.1", server.port, timeout=5)
+    try:
+        status, payload, _ = _keepalive_request(
+            conn,
+            server,
+            tokens["agent-a"],
+            {"jsonrpc": "2.0", "id": 1, "method": "ping"},
+            session="sess-example-0001",
+        )
+        assert status == 404
+        assert payload["error"] == "unknown_session"
+        status, init, headers = _keepalive_request(
+            conn,
+            server,
+            tokens["agent-a"],
+            {"jsonrpc": "2.0", "id": 2, "method": "initialize", "params": {"protocolVersion": "2025-11-25"}},
+            protocol="2025-11-25",
+        )
+        assert status == 200
+        assert init["result"]["serverInfo"]["name"] == "nexus"
+        assert headers.get("Mcp-Session-Id") or headers.get("mcp-session-id")
+    finally:
+        conn.close()
+
+
+def test_keepalive_survives_early_rejection_paths(http_box):
+    _home, _mailbox, server, tokens = http_box
+    conn = HTTPConnection("127.0.0.1", server.port, timeout=5)
+    ping = {"jsonrpc": "2.0", "id": 1, "method": "ping"}
+    try:
+        status, payload, _ = _keepalive_request(conn, server, None, ping)
+        assert status == 401 and payload["error"] == "unauthorized"
+        status, payload, _ = _keepalive_request(conn, server, tokens["agent-a"], ping, host="evil.example")
+        assert status == 403 and payload["error"] == "invalid_host"
+        status, payload, _ = _keepalive_request(
+            conn, server, tokens["agent-a"], ping, origin="http://evil.example"
+        )
+        assert status == 403 and payload["error"] == "invalid_origin"
+        status, payload, _ = _keepalive_request(conn, server, tokens["agent-a"], ping, path="/nope")
+        assert status == 404 and payload["error"] == "not_found"
+        status, _init, headers = _keepalive_request(
+            conn,
+            server,
+            tokens["agent-a"],
+            {"jsonrpc": "2.0", "id": 2, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}},
+        )
+        assert status == 200
+        session = headers.get("Mcp-Session-Id") or headers.get("mcp-session-id")
+        status, payload, _ = _keepalive_request(conn, server, tokens["agent-b"], ping, session=session)
+        assert status == 403 and payload["error"] == "session_participant_mismatch"
+        status, payload, _ = _keepalive_request(conn, server, tokens["agent-a"], ping)
+        assert status == 200
+        assert payload["result"] == {}
+    finally:
+        conn.close()
+
+
+def test_setup_omitted_port_and_dir_keep_saved_config(tmp_path, monkeypatch, capsys):
+    home = tmp_path / "iso"
+    home.mkdir()
+    mailbox = home / "mailbox"
+    monkeypatch.setenv("HOME", str(home))
+    rc = main([
+        "mcp-http", "setup", "--yes", "--participant", "aa",
+        "--home", str(home), "--dir", str(mailbox), "--port", "18787", "--no-enable-services",
+    ])
+    assert rc == 0
+    capsys.readouterr()
+    rc = main([
+        "mcp-http", "setup", "--yes", "--participant", "bb",
+        "--home", str(home), "--no-enable-services",
+    ])
+    assert rc == 0
+    second = json.loads(capsys.readouterr().out)
+    assert second["port"] == 18787
+    assert second["directory"] == str(mailbox)
+    cfg = load_config(home)
+    assert cfg["port"] == 18787
+    assert cfg["directory"] == str(mailbox)
+    assert cfg["participants"] == ["aa", "bb"]
+
+
+def test_restore_and_dry_run_do_not_copy_frozen_binary(tmp_path, monkeypatch):
+    home = tmp_path / "home"
+    home.mkdir()
+    fake = tmp_path / "frozen-firefly-nexus"
+    fake.write_bytes(b"frozen-bytes")
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "executable", str(fake))
+    bin_dir = home / ".firefly-nexus" / "bin"
+    setup_http(
+        participant="agent-a",
+        home=home,
+        directory=home / "mailbox",
+        port=18787,
+        isolated=True,
+        dry_run=True,
+    )
+    assert not bin_dir.exists()
+    setup_http(participant="agent-a", home=home, directory=home / "mailbox", port=18787, isolated=True)
+    copied = bin_dir / "firefly-nexus"
+    assert copied.is_file()
+    copied.unlink()
+    bin_dir.rmdir()
+    restored = restore_http(home=home, dry_run=True, isolated=True)
+    assert restored["dry_run"] is True
+    assert not bin_dir.exists()
+    restore_http(home=home, isolated=True)
+    assert not bin_dir.exists()
+
+
+def test_jsonrpc_batch_over_limit_is_rejected(http_box):
+    _home, _mailbox, server, tokens = http_box
+    too_many = [{"jsonrpc": "2.0", "id": idx, "method": "ping"} for idx in range(21)]
+    status, payload, _ = _rpc(server.url, too_many, token=tokens["agent-a"])
+    assert status == 400
+    assert payload["error"]["code"] == -32600
+    allowed = [{"jsonrpc": "2.0", "id": idx, "method": "ping"} for idx in range(20)]
+    status, payload, _ = _rpc(server.url, allowed, token=tokens["agent-a"])
+    assert status == 200
+    assert len(payload) == 20
+
+
+def test_ipv6_loopback_bind_serves_mcp(tmp_path):
+    if not socket.has_ipv6:
+        pytest.skip("IPv6 unavailable")
+    home = tmp_path / "home"
+    home.mkdir()
+    tokens = {"agent-a": "a" * 64}
+    try:
+        server, _thread = serve_in_thread(
+            home=home, directory=home / "mailbox", host="::1", port=0, tokens=tokens
+        )
+    except MCPHttpError as exc:
+        if str(exc).startswith("bind_failed"):
+            pytest.skip("IPv6 loopback unavailable")
+        raise
+    try:
+        assert server.url.startswith("http://[::1]:")
+        conn = HTTPConnection("::1", server.port, timeout=5)
+        body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "ping"}).encode("utf-8")
+        conn.request(
+            "POST",
+            "/mcp",
+            body=body,
+            headers={
+                "Host": f"[::1]:{server.port}",
+                "Authorization": "Bearer " + tokens["agent-a"],
+                "Content-Type": "application/json",
+                "Content-Length": str(len(body)),
+            },
+        )
+        resp = conn.getresponse()
+        payload = json.loads(resp.read().decode("utf-8"))
+        conn.close()
+        assert resp.status == 200
+        assert payload["result"] == {}
+    finally:
+        server.shutdown()
+
+
+def test_connector_cmd_quotes_participant_with_spaces(tmp_path):
+    home = tmp_path / "home"
+    home.mkdir()
+    report = setup_http(
+        participant="agent a",
+        home=home,
+        directory=home / "mailbox",
+        port=18787,
+        isolated=True,
+    )
+    expected = (
+        "firefly-nexus mcp-http connector --participant "
+        + shlex.quote("agent a")
+        + " --home "
+        + shlex.quote(str(home.resolve()))
+    )
+    if os.name == "nt":
+        expected = (
+            'firefly-nexus mcp-http connector --participant "agent a" --home '
+            + str(home.resolve())
+        )
+    assert report["connector_cmd"] == expected
+    restore_http(home=home, isolated=True)

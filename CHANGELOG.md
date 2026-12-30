@@ -12,8 +12,7 @@ Version history for readers: https://firefly-nexus.limeprime.online/#changelog
 
 ### Added
 
-- Opt-in loopback Streamable HTTP MCP (`firefly-nexus mcp-http`) for clients that need a URL, with per-participant bearer tokens, Host/Origin checks, and user-service setup/restore. stdio `firefly-nexus mcp` is unchanged.
-- Local HTTP MCP accepts `MCP-Protocol-Version: 2025-11-25` after initialize, keeps token files unique per exact participant name, restores only owned files, bounds sessions, and defaults to port 17321.
+- Opt-in loopback Streamable HTTP MCP (`firefly-nexus mcp-http`) for clients that need a URL, with per-participant bearer tokens, Host/Origin checks, user-service setup/restore, `MCP-Protocol-Version: 2025-11-25` after initialize, unique token files per exact participant name, owned-file restore, bounded sessions, and default port 17321. stdio `firefly-nexus mcp` is unchanged.
 
 ## [0.4.0] - 2026-12-30
 

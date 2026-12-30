@@ -7,11 +7,13 @@ tokens or message bodies.
 
 from __future__ import annotations
 
+import errno
 import hashlib
 import hmac
 import json
 import os
 import secrets
+import socket
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -30,6 +32,8 @@ PROTOCOL_HEADER = "MCP-Protocol-Version"
 HTTP_PROTOCOL_VERSIONS = (*PROTOCOL_VERSIONS, "2025-11-25")
 SESSION_IDLE_SEC = 30 * 60
 MAX_SESSIONS_PER_PARTICIPANT = 8
+MAX_BATCH_ITEMS = 20
+_ADDR_IN_USE = {errno.EADDRINUSE, getattr(errno, "WSAEADDRINUSE", errno.EADDRINUSE)}
 
 
 class MCPHttpError(ValueError):
@@ -85,6 +89,21 @@ class _ReuseHTTPServer(ThreadingHTTPServer):
     daemon_threads = True
 
 
+class _ReuseHTTPServerV6(_ReuseHTTPServer):
+    address_family = socket.AF_INET6
+
+
+def bind_address(host: str) -> str:
+    return "127.0.0.1" if host == "localhost" else host
+
+
+def public_url(host: str, port: int) -> str:
+    listen = bind_address(host)
+    if ":" in listen:
+        return f"http://[{listen}]:{int(port)}{MCP_PATH}"
+    return f"http://{listen}:{int(port)}{MCP_PATH}"
+
+
 class MCPHttpServer:
     def __init__(
         self,
@@ -108,13 +127,16 @@ class MCPHttpServer:
         self._handler_locks: dict[str, threading.Lock] = {}
         self._sessions: dict[str, dict[str, Any]] = {}
         self._lock = threading.Lock()
-        bind_host = "127.0.0.1" if host == "localhost" else host
+        bind_host = bind_address(host)
+        httpd_cls = _ReuseHTTPServerV6 if bind_host == "::1" else _ReuseHTTPServer
         try:
-            self._httpd = _ReuseHTTPServer((bind_host, int(port)), self._make_handler())
+            self._httpd = httpd_cls((bind_host, int(port)), self._make_handler())
         except OSError as exc:
-            raise MCPHttpError(f"port_in_use: {int(port)}") from exc
+            if exc.errno in _ADDR_IN_USE:
+                raise MCPHttpError(f"port_in_use: {int(port)}") from exc
+            raise MCPHttpError(f"bind_failed: {bind_host}:{int(port)}") from exc
         self.port = int(self._httpd.server_address[1])
-        self.url = f"http://127.0.0.1:{self.port}{MCP_PATH}"
+        self.url = public_url(bind_host, self.port)
         self._thread: threading.Thread | None = None
         self._serving = False
 
@@ -215,7 +237,41 @@ class MCPHttpServer:
             def log_message(self, fmt: str, *args: Any) -> None:
                 return
 
+            def _reset_body_state(self) -> None:
+                self._body_read = False
+
+            def _drain_unread_body(self) -> None:
+                if getattr(self, "_body_read", False):
+                    return
+                encoding = (self.headers.get("Transfer-Encoding") or "").strip().lower()
+                raw_len = self.headers.get("Content-Length")
+                if encoding and encoding != "identity":
+                    self.close_connection = True
+                    self._body_read = True
+                    return
+                if raw_len is None or raw_len == "":
+                    self._body_read = True
+                    return
+                try:
+                    length = int(raw_len)
+                except ValueError:
+                    self.close_connection = True
+                    self._body_read = True
+                    return
+                if length < 0 or length > MAX_BODY_BYTES:
+                    self.close_connection = True
+                    self._body_read = True
+                    return
+                remaining = length
+                while remaining > 0:
+                    chunk = self.rfile.read(remaining)
+                    if not chunk:
+                        break
+                    remaining -= len(chunk)
+                self._body_read = True
+
             def _deny(self, status: int, error: str) -> None:
+                self._drain_unread_body()
                 body = json.dumps({"error": error}, ensure_ascii=False).encode("utf-8")
                 self.send_response(status)
                 self.send_header("Content-Type", "application/json")
@@ -223,6 +279,14 @@ class MCPHttpServer:
                 self.send_header("Cache-Control", "no-store")
                 self.end_headers()
                 self.wfile.write(body)
+
+            def _empty(self, status: int, extra: list[tuple[str, str]] | None = None) -> None:
+                self._drain_unread_body()
+                self.send_response(status)
+                for key, value in extra or ():
+                    self.send_header(key, value)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
 
             def _guard_network(self) -> bool:
                 if not allowed_host(self.headers.get("Host", ""), owner.port):
@@ -260,9 +324,12 @@ class MCPHttpServer:
                     self.close_connection = True
                     self._deny(413, "body_too_large")
                     return None
-                return self.rfile.read(length) if length else b""
+                data = self.rfile.read(length) if length else b""
+                self._body_read = True
+                return data
 
             def do_GET(self) -> None:
+                self._reset_body_state()
                 if not self._guard_network():
                     return
                 path = urlparse(self.path).path
@@ -271,12 +338,10 @@ class MCPHttpServer:
                     return
                 if self._participant() is None:
                     return
-                self.send_response(405)
-                self.send_header("Allow", "POST, DELETE")
-                self.send_header("Content-Length", "0")
-                self.end_headers()
+                self._empty(405, [("Allow", "POST, DELETE")])
 
             def do_DELETE(self) -> None:
+                self._reset_body_state()
                 if not self._guard_network():
                     return
                 if urlparse(self.path).path != MCP_PATH:
@@ -285,11 +350,10 @@ class MCPHttpServer:
                 if self._participant() is None:
                     return
                 owner.drop_session(self.headers.get(SESSION_HEADER))
-                self.send_response(200)
-                self.send_header("Content-Length", "0")
-                self.end_headers()
+                self._empty(200)
 
             def do_POST(self) -> None:
+                self._reset_body_state()
                 if not self._guard_network():
                     return
                 if urlparse(self.path).path != MCP_PATH:
@@ -312,6 +376,16 @@ class MCPHttpServer:
                     initializing = any(isinstance(item, dict) and item.get("method") == "initialize" for item in payload)
                 if version and not initializing and version not in HTTP_PROTOCOL_VERSIONS:
                     self._deny(400, "unsupported_protocol_version")
+                    return
+                if isinstance(payload, list) and len(payload) > MAX_BATCH_ITEMS:
+                    self._json_rpc(
+                        400,
+                        {
+                            "jsonrpc": "2.0",
+                            "id": None,
+                            "error": {"code": -32600, "message": "Invalid Request"},
+                        },
+                    )
                     return
                 session_id = self.headers.get(SESSION_HEADER)
                 issued = None
@@ -337,7 +411,7 @@ class MCPHttpServer:
                 issued = None
                 if isinstance(payload, list):
                     replies = []
-                    for item in payload[:20]:
+                    for item in payload:
                         one, new_sid = self._dispatch_one(server, lock, participant, item, session_id)
                         if new_sid:
                             issued = new_sid

@@ -11,12 +11,31 @@ from xml.sax.saxutils import escape as xml_escape
 from firefly_nexus.autostart import systemd_quote, windows_quote
 from firefly_nexus.mcp_http.paths import http_dir
 from firefly_nexus.wake.detect import detect
-from firefly_nexus.wake.launch import service_path, stable_executable
+from firefly_nexus.wake.launch import app_bundle_for, service_path, stable_executable
+from firefly_nexus.wake.paths import data_dir
 from firefly_nexus.wake.services import load_service, unload_service
 
 
-def serve_argv(home: str | Path, directory: str | Path | None, port: int) -> list[str]:
-    exe = stable_executable(home)
+def planned_executable(home: str | Path | None = None) -> Path:
+    """Return the service executable path without copying or creating files."""
+    source = Path(sys.executable or "python3")
+    if not getattr(sys, "frozen", False):
+        return source
+    dest_dir = data_dir(home) / "bin"
+    bundle = app_bundle_for(source)
+    if bundle is not None:
+        return dest_dir / bundle.name / "Contents" / "MacOS" / source.name
+    return dest_dir / ("firefly-nexus.exe" if os.name == "nt" else "firefly-nexus")
+
+
+def serve_argv(
+    home: str | Path,
+    directory: str | Path | None,
+    port: int,
+    *,
+    install: bool = True,
+) -> list[str]:
+    exe = stable_executable(home) if install else planned_executable(home)
     args = ["mcp-http", "serve", "--home", str(home), "--port", str(int(port))]
     if directory:
         args.extend(["--dir", str(directory)])
@@ -25,8 +44,7 @@ def serve_argv(home: str | Path, directory: str | Path | None, port: int) -> lis
     return [str(exe), "-m", "firefly_nexus", *args]
 
 
-def service_plan(home: Path, directory: str | Path | None, port: int, os_name: str) -> dict[str, Any]:
-    args = serve_argv(home, directory, port)
+def service_target(home: Path, os_name: str) -> dict[str, str]:
     if os_name == "macos":
         path = home / "Library" / "LaunchAgents" / "com.firefly-nexus.mcp-http.plist"
         kind = "launchd"
@@ -39,11 +57,21 @@ def service_plan(home: Path, directory: str | Path | None, port: int, os_name: s
         path = home / ".config" / "systemd" / "user" / "firefly-nexus-mcp-http.service"
         kind = "systemd"
         label = "firefly-nexus-mcp-http.service"
+    return {"kind": kind, "path": str(path), "label": label}
+
+
+def service_plan(
+    home: Path,
+    directory: str | Path | None,
+    port: int,
+    os_name: str,
+    *,
+    install: bool = True,
+) -> dict[str, Any]:
+    target = service_target(home, os_name)
     return {
-        "kind": kind,
-        "path": str(path),
-        "argv": args,
-        "label": label,
+        **target,
+        "argv": serve_argv(home, directory, port, install=install),
         "home": str(home),
         "port": int(port),
     }

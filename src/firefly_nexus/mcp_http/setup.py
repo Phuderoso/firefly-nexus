@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import os
+import shlex
 from pathlib import Path
 from typing import Any
 
+from firefly_nexus.autostart import windows_quote
 from firefly_nexus.bridge.local_mcp import validate_name
 from firefly_nexus.mcp_http.paths import (
     config_path,
@@ -20,6 +23,7 @@ from firefly_nexus.mcp_http.services import (
     load_http_service,
     os_name_for,
     service_plan,
+    service_target,
     unload_http_service,
     write_service,
 )
@@ -33,6 +37,21 @@ from firefly_nexus.mcp_http.store import (
     save_config,
     save_manifest,
 )
+
+
+def quote_cli_arg(value: str) -> str:
+    if os.name == "nt":
+        return windows_quote(value)
+    return shlex.quote(value)
+
+
+def connector_cmd(participant: str, home: str | Path) -> str:
+    return (
+        "firefly-nexus mcp-http connector --participant "
+        + quote_cli_arg(participant)
+        + " --home "
+        + quote_cli_arg(str(home))
+    )
 
 
 def connector_entry(participant: str, *, home: str | Path | None = None, port: int | None = None) -> dict[str, Any]:
@@ -67,10 +86,18 @@ def setup_http(
     isolated_home = bool(home) if isolated is None else isolated
     name = validate_name(participant)
     root = resolve_home(home)
-    box = resolve_mailbox(root, directory)
-    listen_port = int(port if port is not None else DEFAULT_PORT)
+    cfg = load_config(root)
+    saved_directory = cfg.get("directory")
+    if directory is None and saved_directory:
+        box = resolve_mailbox(root, saved_directory)
+    else:
+        box = resolve_mailbox(root, directory)
+    if port is None:
+        listen_port = int(cfg.get("port") or DEFAULT_PORT)
+    else:
+        listen_port = int(port)
     os_name = os_name_for(root)
-    plan = service_plan(root, box, listen_port, os_name)
+    plan = service_plan(root, box, listen_port, os_name, install=not dry_run)
     report: dict[str, Any] = {
         "ok": True,
         "command": "mcp-http.setup",
@@ -105,21 +132,19 @@ def setup_http(
     save_manifest(manifest, root)
     loaded = load_http_service(plan, os_name, isolated=isolated_home or not enable_services)
     report["service"].update(loaded)
-    report["connector_cmd"] = (
-        "firefly-nexus mcp-http connector --participant " + name + " --home " + str(root)
-    )
+    report["connector_cmd"] = connector_cmd(name, root)
     return report
 
 
 def _owned_restore_paths(root: Path, os_name: str) -> list[Path]:
-    plan = service_plan(root, None, 0, os_name)
+    target = service_target(root, os_name)
     owned = [
         config_path(root),
         manifest_path(root),
-        Path(plan["path"]),
+        Path(target["path"]),
     ]
     if os_name == "windows":
-        owned.append(Path(plan["path"]).with_suffix(".cmd"))
+        owned.append(Path(target["path"]).with_suffix(".cmd"))
     folder = tokens_dir(root)
     if folder.is_dir() and not folder.is_symlink():
         owned.extend(sorted(path for path in folder.glob("*.token") if path.is_file() and not path.is_symlink()))
@@ -156,7 +181,7 @@ def restore_http(
         return {"ok": True, "command": "mcp-http.restore", "dry_run": True, "would_remove": planned}
     manifest = load_manifest(root)
     still_loaded: list[dict[str, Any]] = []
-    expected_service = service_plan(root, None, 0, os_name)
+    expected_service = service_target(root, os_name)
     for service in manifest.get("services") or []:
         if str(service.get("path") or "") != str(expected_service["path"]):
             continue
