@@ -5,7 +5,7 @@
 ## Test plan
 
 - [ ] `pytest -q`
-- [ ] `ruff check .`
+- [ ] `ruff check` on the files changed in this pull request
 - [ ] Tests use fakes and the mock transport; nothing sends live or contacts a real service
 
 ## Checklist

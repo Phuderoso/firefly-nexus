@@ -446,7 +446,7 @@ def test_recover_apply_quarantines_and_removes_dead_only(tmp_path, capsys):
 def test_recover_never_removes_recycled_pid(tmp_path, monkeypatch, capsys):
     state = tmp_path / "state"
     state.mkdir()
-    (state / "recycled.pid").write_text(json.dumps({"pid": os.getpid(), "cmd": "firefly-nexus"}), encoding="utf-8")
+    (state / "recycled.pid").write_text(json.dumps({"pid": os.getpid(), "cmd": "firefly-nexus-unique-label"}), encoding="utf-8")
     monkeypatch.setattr(resilience, "get_process_cmdline", lambda pid: "/usr/bin/other-app")
     assert cli.main(["recover", "--state-dir", str(state), "--apply", "--json"]) == 0
     rep = json.loads(capsys.readouterr().out)

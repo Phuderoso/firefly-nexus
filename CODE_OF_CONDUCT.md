@@ -28,7 +28,7 @@ This code applies in the project's repositories, issues, pull requests and discu
 
 ## Reporting
 
-Report concerns privately using the contact listed in [SECURITY.md](SECURITY.md). Reports are handled confidentially. For security vulnerabilities, follow SECURITY.md instead.
+Report concerns privately to nexus@limeprime.online. Reports are handled confidentially. For security vulnerabilities, follow SECURITY.md instead.
 
 ## Enforcement
 

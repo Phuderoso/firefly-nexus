@@ -1,7 +1,7 @@
 name: Release checksums
 
-# Publishes SHA256SUMS for the Python release artifacts (sdist and wheel).
-# Native installer checksums, when present, stay in their own SHA256SUMS-* files.
+# Hashes the Python sdist and wheel already attached to a GitHub release.
+# Does not build or upload package artifacts.
 on:
   release:
     types: [published]
@@ -22,32 +22,32 @@ jobs:
   checksums:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v5
-        with:
-          ref: ${{ github.event.release.tag_name || inputs.tag }}
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
-      - name: Collect Python release artifacts
+      - name: Download existing Python release artifacts
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.event.release.tag_name || inputs.tag }}
         run: |
           set -euo pipefail
           mkdir -p assets
-          for _ in 1 2 3 4 5; do
-            gh release download "$TAG" --dir assets --pattern '*.whl' --pattern '*.tar.gz' && break
+          wheels=0
+          sdists=0
+          for _ in 1 2 3 4 5 6; do
+            rm -rf assets
+            mkdir -p assets
+            gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir assets --pattern 'firefly_nexus-*' || true
+            wheels=$(find assets -maxdepth 1 -type f -name 'firefly_nexus-*.whl' | wc -l)
+            sdists=$(find assets -maxdepth 1 -type f -name 'firefly_nexus-*.tar.gz' | wc -l)
+            if [ "$wheels" -eq 1 ] && [ "$sdists" -eq 1 ]; then
+              break
+            fi
             sleep 5
           done
-          if ! ls assets/*.whl >/dev/null 2>&1 || ! ls assets/*.tar.gz >/dev/null 2>&1; then
-            python -m pip install -U pip build
-            python -m build
-            cp dist/*.whl dist/*.tar.gz assets/
-            gh release upload "$TAG" dist/*.whl dist/*.tar.gz --clobber
+          wheels=$(find assets -maxdepth 1 -type f -name 'firefly_nexus-*.whl' | wc -l)
+          sdists=$(find assets -maxdepth 1 -type f -name 'firefly_nexus-*.tar.gz' | wc -l)
+          if [ "$wheels" -ne 1 ] || [ "$sdists" -ne 1 ]; then
+            echo "expected exactly one firefly_nexus-*.whl and one firefly_nexus-*.tar.gz, found wheels=${wheels} sdists=${sdists}" >&2
+            find assets -maxdepth 1 -type f -print >&2 || true
+            exit 1
           fi
 
       - name: Write and upload SHA256SUMS
@@ -57,7 +57,7 @@ jobs:
         run: |
           set -euo pipefail
           cd assets
-          sha256sum *.whl *.tar.gz > SHA256SUMS
+          sha256sum firefly_nexus-*.whl firefly_nexus-*.tar.gz > SHA256SUMS
           test -s SHA256SUMS
           cat SHA256SUMS
-          gh release upload "$TAG" SHA256SUMS --clobber
+          gh release upload "$TAG" SHA256SUMS --repo "$GITHUB_REPOSITORY"

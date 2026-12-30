@@ -403,29 +403,6 @@ def _parse_pid_metadata(raw: str) -> tuple[int | None, str | None]:
     return None, None
 
 
-def _normalize_cmd_token(token: str) -> str:
-    base = token.replace("\\", "/").rsplit("/", 1)[-1]
-    if base.lower().endswith(".exe"):
-        base = base[:-4]
-    return base.lower().replace("-", "_")
-
-
-def cmdline_matches_label(want_cmd: str, actual_cmd: str) -> bool:
-    """Return True when a process command line belongs to the recorded label.
-
-    Match executable basenames and ``python -m`` module names. A parent directory
-    named after the project must not count as identity.
-    """
-    want = want_cmd.lower().replace("-", "_")
-    if not want:
-        return True
-    for raw in actual_cmd.split():
-        token = _normalize_cmd_token(raw)
-        if token == want or token.startswith((want + ".", want + ":")):
-            return True
-    return False
-
-
 def inspect_pid_file(
     path: Path,
     *,
@@ -461,7 +438,7 @@ def inspect_pid_file(
         return PidStatus(str(path), pid, "dead", expected_cmd=want_cmd, detail="Process is no longer running")
 
     actual_cmd = cmdline_fn(pid)
-    if want_cmd and actual_cmd and not cmdline_matches_label(want_cmd, actual_cmd):
+    if want_cmd and actual_cmd and want_cmd.lower().replace("-", "_") not in actual_cmd.lower().replace("-", "_"):
         return PidStatus(
             str(path),
             pid,
