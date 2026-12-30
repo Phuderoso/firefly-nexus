@@ -20,6 +20,7 @@ firefly-nexus wake doctor --json
 firefly-nexus wake status --json
 firefly-nexus wake restore --json --yes
 firefly-nexus wake serve --participant NAME
+firefly-nexus wake gui
 ```
 
 Optional flags:
@@ -54,6 +55,9 @@ Unsupported platforms degrade to `passive` with a warning.
 - Secrets are written as 0600 files (Windows: user-only ACL) and are never printed.
 - Listeners bind to `127.0.0.1`.
 - `send_message` still stores the message if the adapter is down, and returns `wake_failed`.
+- `wake.log` rotates at 256 KiB and keeps one previous file, `wake.log.1`.
+- `wake restore` unloads services and removes the wake logs, secrets, and URLs created by setup.
+- Confirmed setup loads launchd, systemd `--user`, or a user-session Task Scheduler job. Isolated `--home` installs write the files and skip the OS scheduler.
 
 ## What is verified
 

@@ -10,6 +10,10 @@ HMAC-signed events. The listener types a fixed nudge; it never types sender
 text, never overwrites a draft, and never clicks approval dialogs. Desktop wake
 requires explicit per-app opt-in.
 
+The guided setup page also binds to `127.0.0.1` only. It checks the Host header
+against loopback names, requires a CSRF token on API calls, and rejects a
+foreign Origin.
+
 ## Assets and authority
 
 Protect the live session, human compositor, permission decisions, credentials,

@@ -10,7 +10,9 @@ from firefly_nexus.cli import main
 def run() -> int:
     argv = sys.argv[1:]
     if getattr(sys, "frozen", False) and not argv:
-        argv = ["--help"]
+        from firefly_nexus.wake.gui import run_guided_setup
+
+        return run_guided_setup()
     return main(argv)
 
 

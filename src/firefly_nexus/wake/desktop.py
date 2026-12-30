@@ -7,15 +7,38 @@ Unsupported platforms degrade instead of pretending to type.
 
 from __future__ import annotations
 
+import ctypes
+import ctypes.util
 import json
 import os
 import platform
 import shutil
 import subprocess
+import tempfile
+import time
 from pathlib import Path
 from typing import Any, Protocol
 
 from firefly_nexus.wake.constants import FIXED_NUDGE
+
+PLACEHOLDER_TEXTS = frozenset(
+    {
+        "ask gemini",
+        "message claude",
+        "ask chatgpt",
+        "message chatgpt",
+        "plan, search, build anything",
+        "ask anything",
+    }
+)
+
+PROCESS_NAMES = {
+    "Gemini": ("Gemini",),
+    "Claude": ("Claude",),
+    "ChatGPT": ("ChatGPT",),
+    "Cursor": ("Cursor",),
+    "Zed": ("Zed", "zed"),
+}
 
 
 class DesktopBackend(Protocol):
@@ -107,7 +130,7 @@ class MacDesktopBackend:
             return {
                 "ok": False,
                 "reason": "accessibility_required",
-                "fix": "Enable the Python binary used by the wake service in System Settings → Privacy & Security → Accessibility.",
+                "fix": "Enable the Firefly Nexus binary used by the wake service in System Settings → Privacy & Security → Accessibility.",
             }
         return {"ok": True, "backend": "macos-accessibility"}
 
@@ -117,35 +140,81 @@ class MacDesktopBackend:
             return {"status": probe.get("reason") or "accessibility_required", "fix": probe.get("fix")}
         if _macos_screen_locked():
             return {"status": "screen_locked"}
+        if _macos_dialog_present(app_name):
+            return {"status": "dialog_present"}
         state = _macos_composer_state(app_name)
-        if state["status"] != "found":
+        launched = False
+        if state["status"] in {"no_process", "no_window"}:
             _run(["/usr/bin/open", "-a", app_name], timeout=15)
-            state = _macos_composer_state(app_name)
+            launched = True
+            for _ in range(20):
+                time.sleep(0.5)
+                state = _macos_composer_state(app_name)
+                if state["status"] == "found":
+                    break
         if state["status"] != "found":
-            return {"status": state["status"]}
-        if str(state.get("text") or "").strip():
+            return {"status": state["status"] if state["status"] != "found" else "composer_not_found"}
+        if _macos_user_typing(app_name, str(state.get("text") or "")):
+            return {"status": "user_typing"}
+        if not composer_is_empty(str(state.get("text") or "")):
             return {"status": "composer_busy"}
         previous = _macos_frontmost()
-        focused = _macos_focus_composer(app_name)
-        if not focused:
-            return {"status": "focus_failed"}
-        pasted = _macos_paste_nudge()
-        if not pasted:
+        snap = None
+        saved = False
+        result: dict[str, Any] = {"status": "error"}
+        try:
+            fd, snap = tempfile.mkstemp(prefix="clip-", suffix=".json")
+            os.close(fd)
+            os.chmod(snap, 0o600)
+            saved = _jxa(_CLIP_SAVE, snap).returncode == 0
+            focused = _macos_focus_composer(app_name)
+            if not focused:
+                result = {"status": "focus_failed"}
+                return result
+            pasted = _macos_paste_nudge()
+            if not pasted:
+                result = {"status": "paste_failed"}
+                return result
+            confirmed = False
+            for _ in range(10):
+                time.sleep(0.3)
+                confirm = _macos_composer_state(app_name)
+                if confirm.get("status") == "found" and FIXED_NUDGE[:24] in str(confirm.get("text") or ""):
+                    confirmed = True
+                    break
+            if not confirmed:
+                result = {"status": "paste_not_confirmed"}
+                return result
+            if not _macos_frontmost_matches(app_name):
+                result = {"status": "focus_changed"}
+                return result
+            if _macos_dialog_present(app_name):
+                result = {"status": "dialog_present"}
+                return result
+            sent = _run(["/usr/bin/osascript", "-e", 'tell application "System Events" to key code 36'])
+            if sent.returncode != 0:
+                result = {"status": "return_failed"}
+                return result
+            delivered = False
+            for _ in range(10):
+                time.sleep(0.4)
+                after = _macos_composer_state(app_name)
+                if after.get("status") == "found" and FIXED_NUDGE[:24] not in str(after.get("text") or ""):
+                    delivered = True
+                    break
+            result = {"status": "woken" if delivered else "return_not_confirmed", "launched": launched, "app": app_name}
+            return result
+        finally:
+            time.sleep(0.3)
+            if saved and snap:
+                _jxa(_CLIP_RESTORE, snap)
+            if snap:
+                try:
+                    os.unlink(snap)
+                except OSError:
+                    pass
             _macos_restore_front(previous, app_name)
-            return {"status": "paste_failed"}
-        # Re-check app and field immediately before Return.
-        if _macos_frontmost() != app_name:
-            _macos_restore_front(previous, app_name)
-            return {"status": "focus_changed"}
-        confirm = _macos_composer_state(app_name)
-        if confirm.get("status") != "found" or FIXED_NUDGE[:24] not in str(confirm.get("text") or ""):
-            _macos_restore_front(previous, app_name)
-            return {"status": "paste_not_confirmed"}
-        sent = _run(["/usr/bin/osascript", "-e", 'tell application "System Events" to key code 36'])
-        _macos_restore_front(previous, app_name)
-        if sent.returncode != 0:
-            return {"status": "return_failed"}
-        return {"status": "woken", "app": app_name}
+            result["clipboard_restored"] = saved
 
 
 class WindowsDesktopBackend:
@@ -220,13 +289,33 @@ def select_backend(home: Path | None = None) -> DesktopBackend:
     return UnsupportedDesktopBackend("unsupported_platform", "Desktop wake is not supported on this OS.")
 
 
+def composer_is_empty(text: str) -> bool:
+    value = (text or "").strip()
+    if not value:
+        return True
+    return value.lower() in PLACEHOLDER_TEXTS
+
+
+def process_names_for(app_name: str) -> tuple[str, ...]:
+    return PROCESS_NAMES.get(app_name, (app_name,))
+
+
 def _macos_accessibility_ok() -> bool:
-    script = 'tell application "System Events" to return UI elements enabled'
-    proc = _run(["/usr/bin/osascript", "-e", script])
-    return proc.returncode == 0 and "true" in (proc.stdout or "").lower()
+    try:
+        lib = ctypes.cdll.LoadLibrary(ctypes.util.find_library("ApplicationServices"))
+        lib.AXIsProcessTrusted.restype = ctypes.c_bool
+        return bool(lib.AXIsProcessTrusted())
+    except Exception:
+        script = 'tell application "System Events" to return UI elements enabled'
+        proc = _run(["/usr/bin/osascript", "-e", script])
+        return proc.returncode == 0 and "true" in (proc.stdout or "").lower()
 
 
 def _macos_screen_locked() -> bool:
+    proc = _run(["/usr/sbin/ioreg", "-n", "Root", "-d1", "-w0"])
+    text = proc.stdout or ""
+    if "CGSSessionScreenIsLocked" in text:
+        return "CGSSessionScreenIsLocked\"=Yes" in text or "CGSSessionScreenIsLocked = Yes" in text
     proc = _run(["/usr/bin/osascript", "-e", 'tell application "System Events" to return name of first process whose frontmost is true'])
     name = (proc.stdout or "").strip().lower()
     return name in {"loginwindow", "screensaverengine"}
@@ -237,12 +326,59 @@ def _macos_frontmost() -> str:
     return (proc.stdout or "").strip()
 
 
-def _macos_composer_state(app_name: str) -> dict[str, Any]:
+def _macos_frontmost_matches(app_name: str) -> bool:
+    front = _macos_frontmost()
+    return front in process_names_for(app_name) or front == app_name
+
+
+def _macos_hid_idle_seconds() -> float | None:
+    proc = _run(["/usr/sbin/ioreg", "-c", "IOHIDSystem", "-d4"])
+    for line in (proc.stdout or "").splitlines():
+        if "HIDIdleTime" not in line:
+            continue
+        digits = "".join(ch for ch in line.split("=")[-1] if ch.isdigit())
+        if digits:
+            return int(digits) / 1_000_000_000
+    return None
+
+
+def _macos_user_typing(app_name: str, first_text: str) -> bool:
+    idle = _macos_hid_idle_seconds()
+    if idle is not None and idle < 1.2 and _macos_frontmost_matches(app_name):
+        return True
+    time.sleep(0.35)
+    second = _macos_composer_state(app_name)
+    return str(second.get("text") or "") != first_text
+
+
+def _macos_dialog_present(app_name: str) -> bool:
+    process = process_names_for(app_name)[0]
     script = f'''
 tell application "System Events"
-  if not (exists process "{app_name}") then return "no_process"
-  tell process "{app_name}"
+  if not (exists process "{process}") then return "no"
+  tell process "{process}"
+    repeat with w in windows
+      try
+        if (role of w as text) is "AXSheet" then return "yes"
+        if (subrole of w as text) is "AXDialog" then return "yes"
+      end try
+    end repeat
+  end tell
+end tell
+return "no"
+'''
+    proc = subprocess.run(["/usr/bin/osascript", "-"], input=script, capture_output=True, text=True, timeout=15, check=False)
+    return "yes" in (proc.stdout or "").lower()
+
+
+def _macos_composer_state(app_name: str) -> dict[str, Any]:
+    process = process_names_for(app_name)[0]
+    script = f'''
+tell application "System Events"
+  if not (exists process "{process}") then return "no_process"
+  tell process "{process}"
     if (count of windows) is 0 then return "no_window"
+    set fallback to missing value
     repeat with w in windows
       try
         repeat with e in (entire contents of w)
@@ -253,12 +389,20 @@ tell application "System Events"
               try
                 set v to (value of e) as text
               end try
-              return "found|" & v
+              set d to ""
+              try
+                set d to (description of e) as text
+              end try
+              if d is "Ask Gemini" or d is "Message Claude" then
+                return "found|" & v
+              end if
+              if fallback is missing value then set fallback to v
             end if
           end try
         end repeat
       end try
     end repeat
+    if fallback is not missing value then return "found|" & fallback
     return "no_composer"
   end tell
 end tell
@@ -266,7 +410,7 @@ end tell
     proc = subprocess.run(["/usr/bin/osascript", "-"], input=script, capture_output=True, text=True, timeout=20, check=False)
     if proc.returncode != 0:
         err = (proc.stderr or "").lower()
-        if "assistive" in err or "not allowed" in err or "-1719" in err:
+        if "assistive" in err or "not allowed" in err or "-1719" in err or "-25211" in err:
             return {"status": "accessibility_required", "text": ""}
         return {"status": "ax_error", "text": ""}
     out = (proc.stdout or "").rstrip("\n")
@@ -276,10 +420,11 @@ end tell
 
 
 def _macos_focus_composer(app_name: str) -> bool:
+    process = process_names_for(app_name)[0]
     script = f'''
 tell application "{app_name}" to activate
-delay 0.3
-tell application "System Events" to tell process "{app_name}"
+delay 0.4
+tell application "System Events" to tell process "{process}"
   set frontmost to true
   repeat with w in windows
     try
@@ -316,14 +461,79 @@ def _macos_paste_nudge() -> bool:
 
 
 def _macos_restore_front(previous: str, app_name: str) -> None:
-    if previous and previous != app_name:
+    if previous and previous not in process_names_for(app_name) and previous != app_name:
         subprocess.run(
-            ["/usr/bin/osascript", "-e", "on run argv\ntell application (item 1 of argv) to activate\nend run", previous],
+            [
+                "/usr/bin/osascript",
+                "-e",
+                'on run argv\ntell application "System Events" to set frontmost of first process whose name is (item 1 of argv) to true\nend run',
+                previous,
+            ],
             capture_output=True,
             text=True,
             timeout=10,
             check=False,
         )
+
+
+def _jxa(script: str, *args: str, timeout: float = 15) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["/usr/bin/osascript", "-l", "JavaScript", "-", *args],
+        input=script,
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+        check=False,
+    )
+
+
+_CLIP_SAVE = r'''
+ObjC.import('AppKit');
+function run(argv) {
+  var pb = $.NSPasteboard.generalPasteboard;
+  var items = pb.pasteboardItems;
+  var saved = [];
+  if (!items.isNil()) {
+    for (var i = 0; i < items.count; i++) {
+      var it = items.objectAtIndex(i);
+      var types = it.types;
+      var rec = {};
+      for (var j = 0; j < types.count; j++) {
+        var ty = types.objectAtIndex(j);
+        var d = it.dataForType(ty);
+        if (d.isNil()) continue;
+        rec[ty.js] = d.base64EncodedStringWithOptions(0).js;
+      }
+      saved.push(rec);
+    }
+  }
+  $.NSString.alloc.initWithUTF8String(JSON.stringify(saved))
+    .writeToFileAtomicallyEncodingError(argv[0], true, $.NSUTF8StringEncoding, null);
+  return "ok";
+}
+'''
+
+_CLIP_RESTORE = r'''
+ObjC.import('AppKit');
+function run(argv) {
+  var txt = $.NSString.stringWithContentsOfFileEncodingError(argv[0], $.NSUTF8StringEncoding, null).js;
+  var saved = JSON.parse(txt);
+  var pb = $.NSPasteboard.generalPasteboard;
+  pb.clearContents;
+  var arr = [];
+  for (var i = 0; i < saved.length; i++) {
+    var item = $.NSPasteboardItem.alloc.init;
+    var rec = saved[i];
+    for (var ty in rec) {
+      var d = $.NSData.alloc.initWithBase64EncodedStringOptions(rec[ty], 0);
+      if (!d.isNil()) item.setDataForType(d, ty);
+    }
+    arr.push(item);
+  }
+  if (arr.length) pb.writeObjects($(arr));
+  return "ok";
+}
+'''
 
 
 def _linux_atspi_available() -> bool:

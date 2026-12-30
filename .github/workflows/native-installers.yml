@@ -54,15 +54,15 @@ jobs:
           pyinstaller --noconfirm --clean --windowed --name "Firefly Nexus" packaging/native/entry.py
           mkdir -p dist/out dist/dmg
           cp -R "dist/Firefly Nexus.app" dist/dmg/
-          hdiutil create -volname "Firefly Nexus" -srcfolder dist/dmg -ov -format UDZO dist/out/FireflyNexus-macos.dmg
-          ditto -c -k --keepParent "dist/Firefly Nexus.app" dist/out/FireflyNexus-macos.app.zip
+          hdiutil create -volname "Firefly Nexus" -srcfolder dist/dmg -ov -format UDZO dist/out/FireflyNexus-macos-arm64.dmg
+          ditto -c -k --keepParent "dist/Firefly Nexus.app" dist/out/FireflyNexus-macos-arm64.app.zip
       - name: Smoke-test macOS build
         run: |
           python packaging/native/smoke.py "dist/Firefly Nexus.app/Contents/MacOS/Firefly Nexus"
       - name: Checksum
         run: |
           cd dist/out
-          shasum -a 256 FireflyNexus-macos.dmg FireflyNexus-macos.app.zip > SHA256SUMS-macos.txt
+          shasum -a 256 FireflyNexus-macos-arm64.dmg FireflyNexus-macos-arm64.app.zip > SHA256SUMS-macos.txt
       - uses: actions/upload-artifact@v4
         with:
           name: firefly-nexus-macos
@@ -95,7 +95,7 @@ jobs:
           Exec=firefly-nexus
           Icon=firefly-nexus
           Categories=Network;
-          Terminal=true
+          Terminal=false
           EOF
           cp assets/banner.png dist/AppDir/firefly-nexus.png
           wget -q https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage -O /tmp/appimagetool

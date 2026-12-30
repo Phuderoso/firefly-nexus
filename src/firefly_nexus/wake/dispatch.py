@@ -40,7 +40,7 @@ def _post(url: str, body: bytes, signature: str) -> tuple[int, dict[str, Any]]:
         except Exception:
             payload = {}
         return int(exc.code), payload
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         raise ConnectionError(type(exc).__name__) from exc
     try:
         payload = json_loads(raw)

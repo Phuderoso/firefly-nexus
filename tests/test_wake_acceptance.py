@@ -5,12 +5,9 @@ from __future__ import annotations
 import json
 import os
 import stat
-import threading
 import time
 import urllib.error
 import urllib.request
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path
 
 import pytest
 
@@ -260,7 +257,6 @@ def test_w8_wake_without_reply_is_not_ok(wake_env):
 
 def test_w9_wrong_nonce_or_wrong_participant_fails(wake_env):
     hello("carol", directory=str(wake_env["mailbox"]))
-    probe = LocalMCP(wake_env["mailbox"], "nexus-wake-probe")
     hello("nexus-wake-probe", directory=str(wake_env["mailbox"]))
     nonce = "abc123nonce"
     LocalMCP(wake_env["mailbox"], "nexus-wake-probe").send_message(

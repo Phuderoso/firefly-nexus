@@ -17,7 +17,7 @@ def main(argv: list[str] | None = None) -> int:
     if not binary.exists():
         print(f"missing binary: {binary}", file=sys.stderr)
         return 1
-    version = subprocess.run([str(binary), "--version"], capture_output=True, text=True, timeout=30)
+    version = subprocess.run([str(binary), "--version"], capture_output=True, text=True, timeout=30, check=False)
     if version.returncode != 0 or "firefly-nexus" not in (version.stdout + version.stderr):
         print(version.stdout)
         print(version.stderr, file=sys.stderr)
@@ -27,6 +27,7 @@ def main(argv: list[str] | None = None) -> int:
         capture_output=True,
         text=True,
         timeout=30,
+        check=False,
     )
     if detect.returncode != 0:
         print(detect.stderr, file=sys.stderr)

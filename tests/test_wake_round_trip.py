@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 import threading
 import time
-from pathlib import Path
 
 from firefly_nexus.bridge.hello import hello
 from firefly_nexus.bridge.local_mcp import LocalMCP

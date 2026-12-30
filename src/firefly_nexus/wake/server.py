@@ -61,7 +61,7 @@ class WakeServer:
                 self.end_headers()
                 self.wfile.write(body)
 
-            def do_GET(self) -> None:  # noqa: N802
+            def do_GET(self) -> None:
                 if urlparse(self.path).path != "/health":
                     self._json(404, {"ok": False, "error": "not_found"})
                     return
@@ -69,7 +69,7 @@ class WakeServer:
                 health.update({"ok": True, "participant": server.participant, "listen": "127.0.0.1"})
                 self._json(200, health)
 
-            def do_POST(self) -> None:  # noqa: N802
+            def do_POST(self) -> None:
                 parsed = urlparse(self.path)
                 if parsed.path != "/wake":
                     self._json(404, {"ok": False, "error": "not_found"})
@@ -136,8 +136,7 @@ class WakeServer:
                 else:
                     server.guard.mark_seen(msg_id)
                 log_event("wake", home=server.home, msg_id=msg_id, status=status, adapter=server.adapter.adapter_id)
-                code = 200 if status in {"woken", "queued_passive", "queued_cooldown"} else 200
-                self._json(code, {"ok": status == "woken", "status": status, **{k: v for k, v in result.items() if k != "nudge"}})
+                self._json(200, {"ok": status == "woken", "status": status, **{k: v for k, v in result.items() if k != "nudge"}})
 
         return Handler
 

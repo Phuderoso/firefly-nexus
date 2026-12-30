@@ -21,6 +21,9 @@ Version history for readers: https://firefly-nexus.limeprime.online/#changelog
 - `firefly-nexus wake detect|setup|doctor|status|restore|serve` with `--json` for Firefly Nexus Connect.
 - Round-trip gate: setup and doctor report `wake=ok` only after the same participant replies through Nexus with the ping nonce.
 - Native installer workflow for a Windows `.exe`, macOS `.dmg`/`.app`, and Linux `.AppImage`, with checksums and unsigned-build notes.
+- Guided setup page on `127.0.0.1` when the native app is opened with no arguments.
+- Confirmed wake setup loads and starts user services; restore unloads them.
+- Bounded `wake.log` rotation; restore removes the wake logs.
 
 ### Changed
 

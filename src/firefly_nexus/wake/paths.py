@@ -5,7 +5,13 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from firefly_nexus.wake.constants import CONFIG_NAME, DATA_DIR_NAME, LOG_NAME, MANIFEST_NAME, WAKE_DIR_NAME
+from firefly_nexus.wake.constants import (
+    CONFIG_NAME,
+    DATA_DIR_NAME,
+    LOG_NAME,
+    MANIFEST_NAME,
+    WAKE_DIR_NAME,
+)
 
 
 def resolve_home(home: str | Path | None = None) -> Path:

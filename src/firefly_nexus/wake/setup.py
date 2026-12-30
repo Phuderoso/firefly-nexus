@@ -6,7 +6,6 @@ import json
 import os
 import secrets
 import socket
-import sys
 import time
 from pathlib import Path
 from typing import Any
@@ -17,6 +16,7 @@ from firefly_nexus.wake.constants import PING_PREFIX, PROBE_AGENT
 from firefly_nexus.wake.crypto import generate_secret, secret_mode_ok, write_secret
 from firefly_nexus.wake.detect import detect
 from firefly_nexus.wake.dispatch import dispatch_wake
+from firefly_nexus.wake.logutil import log_paths, remove_logs
 from firefly_nexus.wake.paths import (
     mailbox_dir,
     resolve_home,
@@ -25,7 +25,18 @@ from firefly_nexus.wake.paths import (
     wake_dir,
 )
 from firefly_nexus.wake.server import WakeServer
-from firefly_nexus.wake.store import load_config, load_manifest, save_config, save_manifest
+from firefly_nexus.wake.services import (
+    load_service,
+    service_plan,
+    unload_service,
+    write_service,
+)
+from firefly_nexus.wake.store import (
+    load_config,
+    load_manifest,
+    save_config,
+    save_manifest,
+)
 
 
 def _free_port() -> int:
@@ -54,65 +65,6 @@ def _map_client_for_participant(name: str, clients: list[dict[str, Any]]) -> dic
         if folded in cid or cid in folded:
             return client
     return None
-
-
-def _service_plan(home: Path, participant: str, os_name: str) -> dict[str, Any]:
-    python = sys.executable or "python3"
-    args = [python, "-m", "firefly_nexus", "wake", "serve", "--participant", participant, "--home", str(home)]
-    if os_name == "macos":
-        path = home / "Library" / "LaunchAgents" / f"com.firefly-nexus.wake.{participant}.plist"
-        kind = "launchd"
-    elif os_name == "windows":
-        path = wake_dir(home) / "services" / f"wake-{participant}.xml"
-        kind = "windows-task"
-    else:
-        path = home / ".config" / "systemd" / "user" / f"firefly-nexus-wake-{participant}.service"
-        kind = "systemd"
-    return {"kind": kind, "path": str(path), "argv": args, "participant": participant}
-
-
-def _write_service(plan: dict[str, Any], os_name: str) -> None:
-    path = Path(plan["path"])
-    path.parent.mkdir(parents=True, exist_ok=True)
-    argv = plan["argv"]
-    if os_name == "macos":
-        items = "\n".join(f"    <string>{item}</string>" for item in argv)
-        text = f"""<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-  <key>Label</key>
-  <string>com.firefly-nexus.wake.{plan['participant']}</string>
-  <key>ProgramArguments</key>
-  <array>
-{items}
-  </array>
-  <key>RunAtLoad</key>
-  <true/>
-  <key>KeepAlive</key>
-  <true/>
-</dict>
-</plist>
-"""
-    elif os_name == "windows":
-        command = argv[0]
-        arguments = " ".join(argv[1:])
-        text = f"""<?xml version="1.0" encoding="UTF-8"?>
-<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
-  <Triggers><LogonTrigger><Enabled>true</Enabled></LogonTrigger></Triggers>
-  <Principals><Principal id="Author"><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
-  <Actions Context="Author"><Exec><Command>{command}</Command><Arguments>{arguments}</Arguments></Exec></Actions>
-</Task>
-"""
-    else:
-        exec_start = " ".join(argv)
-        text = (
-            "[Unit]\nDescription=Firefly Nexus wake listener\n\n"
-            "[Service]\nType=simple\n"
-            f"ExecStart={exec_start}\nRestart=on-failure\n\n"
-            "[Install]\nWantedBy=default.target\n"
-        )
-    path.write_text(text, encoding="utf-8")
 
 
 def start_listeners(home: Path) -> list[WakeServer]:
@@ -197,7 +149,9 @@ def setup_wake(
     start: bool = True,
     timeout: float = 20.0,
     dry_run: bool = False,
+    isolated: bool | None = None,
 ) -> dict[str, Any]:
+    isolated_home = bool(home) if isolated is None else isolated
     root = resolve_home(home)
     box = mailbox_dir(root, directory)
     detected = detect(home=root, opt_in_desktop=opt_in_desktop)
@@ -273,8 +227,11 @@ def setup_wake(
                 manifest["secrets"].append(str(secret_file))
             if not secret_mode_ok(secret_file) and os.name != "nt":
                 report["warnings"].append({"participant": name, "warning": "secret file mode is not 0600"})
-            plan = _service_plan(root, name, detected["os"])
-            _write_service(plan, detected["os"])
+            plan = service_plan(root, name, detected["os"])
+            write_service(plan, detected["os"])
+            if enable_services:
+                loaded = load_service(plan, detected["os"], isolated=isolated_home)
+                plan["load"] = loaded
             manifest["services"].append(plan)
             manifest["files"].append(plan["path"])
             manifest["urls"].append(row["listen_url"])
@@ -338,12 +295,11 @@ def setup_wake(
             for server in servers:
                 server.shutdown()
     if enable_services:
-        report["services_enabled"] = False
-        report["warnings"].append(
-            {
-                "warning": "Service files were written. firefly-nexus does not load launchd, systemd, or Task Scheduler unless --enable-services is used on a real user session.",
-            }
-        )
+        loaded = [item.get("load") or {} for item in load_manifest(root).get("services") or []]
+        report["services_enabled"] = bool(loaded) and all(item.get("loaded") for item in loaded if item.get("reason") != "isolated_home")
+        if isolated_home:
+            report["services_enabled"] = False
+            report["warnings"].append({"warning": "Service files were written. Isolated --home installs do not load the OS scheduler."})
     return report
 
 
@@ -399,15 +355,21 @@ def doctor_wake(
     }
 
 
-def restore_wake(*, home: str | Path | None = None, dry_run: bool = False) -> dict[str, Any]:
+def restore_wake(*, home: str | Path | None = None, dry_run: bool = False, isolated: bool | None = None) -> dict[str, Any]:
+    isolated_home = bool(home) if isolated is None else isolated
     root = resolve_home(home)
     manifest = load_manifest(root)
     removed: list[str] = []
     planned = list(manifest.get("files") or []) + list(manifest.get("secrets") or [])
+    planned.extend(str(path) for path in log_paths(root))
     planned.append(str(wake_dir(root) / "config.json"))
     planned.append(str(wake_dir(root) / "manifest.json"))
     if dry_run:
         return {"ok": True, "command": "wake.restore", "dry_run": True, "would_remove": planned}
+    os_name = detect(home=root).get("os") or "linux"
+    for service in manifest.get("services") or []:
+        unload_service(service, str(os_name), isolated=isolated_home)
+    removed.extend(remove_logs(root))
     for item in planned:
         path = Path(item)
         if path.is_file() and not path.is_symlink():

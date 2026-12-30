@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
 
 from firefly_nexus.bridge.hello import hello
 from firefly_nexus.cli import main
@@ -57,8 +56,9 @@ def test_setup_lists_every_participant(tmp_path, monkeypatch, capsys):
 
 
 def test_webhook_url_blocks_metadata():
-    from firefly_nexus.bridge.webhook import WebhookUrlError, validate_webhook_url
     import pytest
+
+    from firefly_nexus.bridge.webhook import WebhookUrlError, validate_webhook_url
 
     with pytest.raises(WebhookUrlError):
         validate_webhook_url("https://169.254.169.254/latest")

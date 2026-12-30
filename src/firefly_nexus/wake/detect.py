@@ -10,7 +10,11 @@ from typing import Any
 
 from firefly_nexus.bridge.discover import HOSTS, load_config_text
 from firefly_nexus.wake.adapters import expected_cli_binary, platform_cli_mode
-from firefly_nexus.wake.constants import DESKTOP_APPS, EPHEMERAL_CLIENTS, STRICT_SCHEMA_CLIENTS
+from firefly_nexus.wake.constants import (
+    DESKTOP_APPS,
+    EPHEMERAL_CLIENTS,
+    STRICT_SCHEMA_CLIENTS,
+)
 from firefly_nexus.wake.desktop import select_backend
 from firefly_nexus.wake.paths import resolve_home
 
