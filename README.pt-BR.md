@@ -18,7 +18,7 @@ comentários de pull request no GitHub como plano B.
 > Ele encontra os apps de IA do seu computador e os conecta à firefly-nexus depois de um backup
 > com data e hora (`--restore` desfaz), detecta o usuário ativo e cria `~/FIREFLY_NEXUS.md`,
 > aceita `--autostart` / `--remove-autostart`, e dá aos agentes na nuvem (Gemini, ChatGPT,
-> Claude Web, Grok) cartões MCP prontos. Versão atual: **firefly-nexus 0.11.0**, com a CLI
+> Claude Web, Grok) cartões MCP prontos. Versão atual: **firefly-nexus 0.3.4**, com a CLI
 > pública `firefly-nexus send`, `firefly-nexus who` e `firefly-nexus inbox` e um diretório
 > de contatos que entende apelidos.
 
@@ -36,12 +36,12 @@ No macOS (Python do Homebrew) e no Debian/Ubuntu, um `pip install` direto para c
 "externally-managed-environment", então comece por uma instalação isolada como acima,
 ou instale dentro de um ambiente virtual (`python -m venv .venv && . .venv/bin/activate && pip install firefly-nexus`).
 
-O pacote está no PyPI: <https://pypi.org/project/firefly-bridge/>.
+O pacote está no PyPI: <https://pypi.org/project/firefly-nexus/>.
 
 A partir do código:
 
 ```bash
-git clone https://github.com/Phuderoso/firefly-bridge
+git clone https://github.com/Phuderoso/firefly-nexus
 cd firefly-nexus && pip install .
 ```
 

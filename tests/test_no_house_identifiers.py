@@ -55,9 +55,7 @@ ALLOWLIST_EXACT = {
     "tests/test_no_house_identifiers.py",
 }
 
-ALLOWLIST_PREFIXES = (
-    "docs/community/aura/",
-)
+ALLOWLIST_PREFIXES = ()
 
 SKIP_DIRS = {
     ".git",

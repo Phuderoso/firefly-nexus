@@ -15,6 +15,11 @@ Version history for readers: https://firefly-nexus.limeprime.online/#changelog
 
 ## [Unreleased]
 
+- Public docs use Firefly Nexus wording for the built-in messaging engine, point
+  GitHub and PyPI links at this repository, and drop the removed community notes
+  under `docs/community/aura`. Compatibility identifiers such as the `bridge`
+  service name, `firefly_nexus.bridge`, and `firefly-nexus[bridge]` are unchanged.
+
 ## [0.3.3] - 2026-12-24
 
 ### Changed
