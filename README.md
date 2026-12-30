@@ -12,8 +12,9 @@ mcp-name: io.github.Phuderoso/firefly-nexus
 ## Firefly Nexus Connect (universal installer)
 
 Prefer a guided setup? **[Firefly Nexus Connect](https://firefly-nexus-connect.apps.grok.bot)**
-is the universal cross-OS onboarding app for Firefly Nexus: Windows 7+, macOS 2011+ and
-Linux 2011+, Python 3.6+ for the connector script (stdlib only).
+is the universal cross-OS onboarding app for Firefly Nexus. Native installers need
+Windows 10 x64, macOS 12.1 on Apple Silicon, or Linux with glibc 2.35.
+The connector script is stdlib-only Python 3.6+.
 
 - Scans the AI apps installed on your computer and wires them to Firefly Nexus, copying every
   config it edits to a timestamped backup first; `firefly-nexus-connect.py --restore` puts the
@@ -53,7 +54,7 @@ Since 0.3.0 the engine ships inside this package.
 
 ```bash
 firefly-nexus --version            # firefly-nexus 0.4.0
-firefly-nexus services             # bridge -> firefly-nexus 0.4.0
+firefly-nexus services             # lists the built-in messaging engine
 
 firefly-nexus send <name> "hi"     # engine commands also work directly
 firefly-nexus who
@@ -63,7 +64,7 @@ firefly-nexus services --json
 firefly-nexus discover             # read-only scan of AI host configs (Cursor, Claude, Zed, VS Code, ...)
 firefly-nexus discover --apply --yes
 firefly-nexus mcp                  # local MCP server over stdio (connector name: nexus)
-firefly-nexus bridge doctor --local-mcp   # end-to-end self-test of the local MCP server
+firefly-nexus doctor --local-mcp   # end-to-end self-test of the local MCP server
 firefly-nexus wake detect --json   # installed clients and the adapter each one would use
 firefly-nexus wake setup --json --yes
 ```
@@ -71,18 +72,18 @@ firefly-nexus wake setup --json --yes
 Wake setup is not successful just because health or `tools/list` answered. It
 sends a signed ping, the adapter wakes the client, and the same participant must
 reply through Nexus with the ping nonce. Details: [docs/WAKE.md](docs/WAKE.md).
+In 0.4.0, desktop wake is not available. Headless wake is opt-in and only for
+`cursor-agent` on macOS.
 Native installers for people who do not use pipx: [docs/NATIVE_INSTALLERS.md](docs/NATIVE_INSTALLERS.md).
 
-discover and mcp are shortcuts for the bridge service. doctor runs the hub health
-check; with bridge flags (--local-mcp, --config PATH) it still runs the bridge doctor, and
-firefly-nexus bridge doctor ... always reaches the bridge. The long form works for
-every command the service has:
+discover and mcp run the built-in messaging engine. doctor runs the hub health
+check; with engine flags such as --local-mcp it runs the engine's own doctor.
+Every engine command works directly:
 
 ```bash
-firefly-nexus bridge --version
-firefly-nexus bridge mcp --agent planner
-firefly-nexus bridge watch --help
-firefly-nexus bridge keygen --help
+firefly-nexus mcp --agent planner
+firefly-nexus watch --help
+firefly-nexus keygen --help
 ```
 
 
@@ -101,7 +102,7 @@ doctor never creates, writes, removes or changes permissions of anything. It che
 
 - **environment**: firefly-nexus version, Python version, PEP 668 EXTERNALLY-MANAGED
   detection and whether firefly-nexus is on PATH (with the pipx / uv tool recommendation);
-- **bridge**: installed, version >= 0.11.0, entry point present, Path A (local MCP stdio)
+- **messaging service**: installed, supported version, entry point present, Path A (local MCP stdio)
   importable offline;
 - **plugins**: every entry point in firefly_nexus.services, loaded one by one so a broken
   plugin is reported without hiding the others;
@@ -136,7 +137,7 @@ firefly-nexus autostart render --platform macos     # launchd plist on stdout
 firefly-nexus autostart render --platform linux      # systemd --user unit on stdout
 firefly-nexus autostart render --platform windows    # Task Scheduler XML on stdout
 firefly-nexus autostart render --platform linux --output ./firefly-nexus.service --apply
-firefly-nexus autostart render --platform macos -- bridge watch
+firefly-nexus autostart render --platform macos -- watch
 ```
 
 render only prints a preview unless --apply --output FILE is given; the file is written
@@ -150,7 +151,7 @@ Task Scheduler; it prints the commands so you can install the file yourself.
 | --- | --- |
 | 0 | ok |
 | 1 | doctor/recover found problems, or a write was refused |
-| 2 | usage error, unknown command, or bridge shortcut without the bridge installed |
+| 2 | usage error, unknown command, or engine command without the engine installed |
 | 3 | a service failed to load or crashed (other services keep working) |
 
 ## How services plug in
@@ -173,7 +174,6 @@ always means "everything Firefly Nexus ships":
 
 | extra | installs |
 | --- | --- |
-| bridge | nothing extra: the engine ships in firefly-nexus (kept for `firefly-nexus[bridge]`) |
 | all | every official service |
 
 ## Python API

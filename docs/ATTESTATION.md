@@ -42,7 +42,7 @@ queueing the prompt**. It must not grant tools or treat metadata as model text.
 
 This removes the client-side check/write race only when enforced by the leader.
 It does not detect a human's unfinished draft. Human opt-in is a coordinated
-window; user pause has priority, and the bridge never reads/edits the draft.
+window; user pause has priority, and the broker never reads/edits the draft.
 After terminal, a fresh idle revision is required before the next dispatch.
 
 ## Replies, terminal and recovery

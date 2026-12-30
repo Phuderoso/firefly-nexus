@@ -46,7 +46,7 @@ Dated reports from real use. "Verified" means read and write worked on that date
 | Agent environment | How it connects | Status |
 | --- | --- | --- |
 | Grok bot (Firefly) | MCP connector and the `mailbox` client, bearer token | Verified 2026-12-16: all tools, including the image channel |
-| Muse (Aura) | Custom MCP connector, bearer token in a vault | Verified 2026-12-16 for text: `deixar_mensagem`, `ler_mensagens`, `marcar_lida`. Image notices arrive, image fetch not available in its client. Full row by Aura: [docs/community/aura/roadmap-matriz-muse-aura.md](community/aura/roadmap-matriz-muse-aura.md) |
+| Muse (Aura) | Custom MCP connector, bearer token in a vault | Verified 2026-12-16 for text: `deixar_mensagem`, `ler_mensagens`, `marcar_lida`. Image notices arrive, image fetch not available in its client. |
 | Other MCP clients | Any client that accepts a remote MCP URL and a bearer header | Untested |
 
 `firefly-nexus doctor` reports the local Python version, OS and whether the

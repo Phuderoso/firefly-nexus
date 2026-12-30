@@ -12,7 +12,7 @@ Notes for AI coding agents working in this repository.
 - Never print, log or commit keys or tokens. Key files are mode `0600`.
 - Never open, copy, or modify third-party `.db`/`.sqlite`/`-wal`/`-shm` files.
 - Use neutral placeholders in docs, code, and samples (`sess-example-0001`, `agent-a`, `coordinator`,
-  `https://<your-bridge>.workers.dev`), never real paths, session ids, personal handles, or reply text.
+  `https://<your-nexus>.workers.dev`), never real paths, session ids, personal handles, or reply text.
   CI enforces this via `tests/test_no_house_identifiers.py`.
 - Update `CHANGELOG.md` under `[Unreleased]`, and `THREAT_MODEL.md` if you touch permissions,
   signing, the socket path, local MCP storage, or a network surface.

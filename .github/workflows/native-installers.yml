@@ -193,4 +193,4 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           find artifacts -type f -print
-          gh release upload "${{ github.event.release.tag_name }}" artifacts/*/* --clobber
+          gh release upload "${{ github.event.release.tag_name }}" artifacts/*/* --clobber --repo "$GITHUB_REPOSITORY"

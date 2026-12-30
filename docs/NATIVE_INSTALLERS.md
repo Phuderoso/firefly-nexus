@@ -18,7 +18,7 @@ These minimums come from the toolchain that built the 0.4.0 installers:
 - **macOS:** macOS 12.1 or later on Apple Silicon. The job ran on macOS 26.7.3 (`macos-26-arm64`). PyInstaller rewrote the binary SDK version to 12.1.0 to match the embedded Python library.
 - **Linux:** x86_64 with glibc 2.35 or later. The AppImage is built on Ubuntu 22.04. The onefile bootloader only needs glibc 2.14, but the extracted runtime includes `libpython3.12.so.1.0`, whose highest `GLIBC_` symbol is 2.35. The workflow records that extracted-runtime minimum in `GLIBC_MIN.txt` and fails the job if it is newer than 2.35.
 
-Desktop wake on macOS needs the **Accessibility** permission: System Settings → Privacy & Security → Accessibility.
+Desktop wake is not available to users in 0.4.0.
 
 Each job smoke-tests `--version` and `wake detect --json`, then writes SHA-256
 checksums. Pull requests upload the files as workflow artifacts. The workflow
