@@ -27,8 +27,12 @@ Optional flags:
 
 - `--home DIR` and `--dir MAILBOX` for isolated installs
 - `--opt-in-desktop APP` (repeatable) to allow desktop-app wake
-- `--timeout SEC` for the round-trip wait
+- `--opt-in-headless CLIENT` (repeatable) to allow a paid headless wake and to register that participant
+- `--timeout SEC` for the round-trip wait (default 120). Setup, doctor, and guided setup return as soon as the reply arrives.
+- `--yes` on setup and restore
 - `--dry-run` on setup and restore
+- `--enable-services` / `--no-enable-services` / `--no-start` on setup
+- `--participant NAME` on serve
 
 Connect should treat a non-zero exit as “not fully awake”. Every registered
 participant appears in the setup and doctor reports.
@@ -56,7 +60,7 @@ Unsupported platforms degrade to `passive` with a warning.
 - Listeners bind to `127.0.0.1`.
 - `send_message` still stores the message if the adapter is down, and returns `wake_failed`.
 - `wake.log` rotates at 256 KiB and keeps one previous file, `wake.log.1`.
-- `wake restore` unloads services and removes the wake logs, secrets, and URLs created by setup.
+- `wake restore` unloads services and removes the wake logs, headless diagnostic logs, participant state files, secrets, and URLs created by setup.
 - Confirmed setup loads launchd, systemd `--user`, or a user-session Task Scheduler job. Isolated `--home` installs write the files and skip the OS scheduler.
 
 ## What is verified
@@ -64,6 +68,10 @@ Unsupported platforms degrade to `passive` with a warning.
 Unit and acceptance tests cover HMAC, replay, the fixed nudge, cooldown, pair
 limits, tmux shell refusal, desktop typed errors with a fake backend, the
 round-trip gate, adapter-down send, log redaction, and restore.
+
+Headless `cursor-agent` on macOS was verified end to end with a real client:
+the signed ping woke the CLI, the client replied through Nexus, and the
+round trip completed.
 
 These items stay **unverified** until someone runs them against the real client:
 

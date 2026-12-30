@@ -43,6 +43,9 @@ Version history for readers: https://firefly-nexus.limeprime.online/#changelog
 - Local MCP mailbox resolution honors `FIREFLY_NEXUS_HOME`, and headless profiles always set `FIREFLY_NEXUS_LOCAL_DIR`.
 - Untitled Gemini `AXSystemDialog` windows that only contain an empty hosting view are not treated as blocking dialogs.
 - Wake restore removes leftover secret files and the headless profile directory.
+- Setup, doctor, and guided setup wait up to 120 seconds for a round-trip reply and return as soon as it arrives.
+- `wake setup --opt-in-headless` registers that participant on a fresh home.
+- Wake restore removes participant state files and headless diagnostic logs.
 - The Linux AppImage is built on Ubuntu 22.04.
 - File locks use a Windows-safe helper so native Windows can import and lock without an fcntl shim.
 

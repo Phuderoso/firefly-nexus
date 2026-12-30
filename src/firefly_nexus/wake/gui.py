@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
+from firefly_nexus.wake.constants import DEFAULT_ROUND_TRIP_TIMEOUT_SEC
 from firefly_nexus.wake.detect import detect
 from firefly_nexus.wake.firstrun import first_run_setup
 
@@ -56,7 +57,7 @@ class SetupApp:
                 home=self.home,
                 directory=self.directory,
                 clients=clients,
-                timeout=float(body.get("timeout") or 90),
+                timeout=float(body.get("timeout") or DEFAULT_ROUND_TRIP_TIMEOUT_SEC),
                 enable_services=True,
             )
             payload["plain"] = [_plain_result(item) for item in payload.get("participants") or []]
@@ -159,25 +160,33 @@ _PAGE = """<!DOCTYPE html>
         opt_in_desktop: !!document.querySelector(`input[data-desktop="${el.dataset.client}"]:checked`),
         opt_in_headless: !!document.querySelector(`input[data-headless="${el.dataset.client}"]:checked`)
       }));
-      document.getElementById("result").textContent = "Connecting clients and checking the round trip…";
-      const res = await fetch("/api/setup", {
-        method: "POST",
-        headers: {"Content-Type": "application/json", "X-Nexus-Setup-Token": token},
-        body: JSON.stringify({clients})
-      });
-      const data = await res.json();
-      const lines = data.plain || ["Setup finished."];
-      const result = document.getElementById("result");
-      result.replaceChildren();
-      const heading = document.createElement("h2");
-      heading.textContent = "Result";
-      const out = document.createElement("ul");
-      for (const line of lines) {
-        const li = document.createElement("li");
-        li.textContent = line;
-        out.append(li);
+      const run = document.getElementById("run");
+      run.disabled = true;
+      document.getElementById("result").textContent = "Connecting clients and waiting for each reply. This can take up to 120 seconds, and it finishes as soon as the reply arrives.";
+      try {
+        const res = await fetch("/api/setup", {
+          method: "POST",
+          headers: {"Content-Type": "application/json", "X-Nexus-Setup-Token": token},
+          body: JSON.stringify({clients})
+        });
+        const data = await res.json();
+        const lines = data.plain || ["Setup finished."];
+        const result = document.getElementById("result");
+        result.replaceChildren();
+        const heading = document.createElement("h2");
+        heading.textContent = "Result";
+        const out = document.createElement("ul");
+        for (const line of lines) {
+          const li = document.createElement("li");
+          li.textContent = line;
+          out.append(li);
+        }
+        result.append(heading, out);
+      } catch (err) {
+        document.getElementById("result").textContent = "Setup did not finish. Leave this page open and try again.";
+      } finally {
+        run.disabled = false;
       }
-      result.append(heading, out);
     };
     document.getElementById("quit").onclick = async () => {
       await fetch("/api/quit", {method: "POST", headers: {"X-Nexus-Setup-Token": token}});
@@ -191,6 +200,8 @@ _PAGE = """<!DOCTYPE html>
 
 def make_handler(app: SetupApp):
     class Handler(BaseHTTPRequestHandler):
+        timeout = 180
+
         def log_message(self, fmt: str, *args: Any) -> None:
             return
 

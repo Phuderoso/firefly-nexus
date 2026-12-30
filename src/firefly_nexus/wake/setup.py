@@ -13,7 +13,12 @@ from typing import Any
 from firefly_nexus.bridge.discover import undo_setup_entry
 from firefly_nexus.bridge.hello import hello
 from firefly_nexus.bridge.local_mcp import LocalMCP
-from firefly_nexus.wake.constants import PING_INSTRUCTION, PING_PREFIX, PROBE_AGENT
+from firefly_nexus.wake.constants import (
+    DEFAULT_ROUND_TRIP_TIMEOUT_SEC,
+    PING_INSTRUCTION,
+    PING_PREFIX,
+    PROBE_AGENT,
+)
 from firefly_nexus.wake.crypto import generate_secret, secret_mode_ok, write_secret
 from firefly_nexus.wake.detect import detect
 from firefly_nexus.wake.headless import cleanup_headless
@@ -47,6 +52,17 @@ def _free_port() -> int:
     port = int(sock.getsockname()[1])
     sock.close()
     return port
+
+
+def _register_opted_participants(directory: Path, *groups: list[str] | None) -> None:
+    seen: set[str] = set()
+    for group in groups:
+        for raw in group or []:
+            name = str(raw).strip()
+            if not name or name in seen or name == PROBE_AGENT:
+                continue
+            seen.add(name)
+            hello(name, directory=str(directory), platform=name)
 
 
 def _participants(directory: Path) -> list[str]:
@@ -160,7 +176,7 @@ def setup_wake(
     opt_in_headless: list[str] | None = None,
     enable_services: bool = False,
     start: bool = True,
-    timeout: float = 90.0,
+    timeout: float = DEFAULT_ROUND_TRIP_TIMEOUT_SEC,
     dry_run: bool = False,
     isolated: bool | None = None,
 ) -> dict[str, Any]:
@@ -197,6 +213,8 @@ def setup_wake(
         report["dry_run"] = True
         return report
 
+    _register_opted_participants(box, opt_in_desktop, opt_in_headless)
+    names = _participants(box)
     cfg = load_config(root)
     manifest = load_manifest(root)
     secrets_dir(root).mkdir(parents=True, exist_ok=True)
@@ -342,7 +360,7 @@ def doctor_wake(
     *,
     home: str | Path | None = None,
     directory: str | Path | None = None,
-    timeout: float = 90.0,
+    timeout: float = DEFAULT_ROUND_TRIP_TIMEOUT_SEC,
 ) -> dict[str, Any]:
     root = resolve_home(home)
     box = mailbox_dir(root, directory)
@@ -391,6 +409,35 @@ def doctor_wake(
     }
 
 
+def _wake_leftover_paths(root: Path) -> list[Path]:
+    found: list[Path] = []
+    state_dir = wake_dir(root) / "state"
+    if state_dir.is_dir():
+        found.extend(sorted(state_dir.glob("*.json")))
+    logs = wake_dir(root) / "logs"
+    if logs.is_dir():
+        found.extend(sorted(logs.glob("headless-*.log")))
+    return found
+
+
+def _remove_wake_leftovers(root: Path) -> list[str]:
+    removed: list[str] = []
+    for path in _wake_leftover_paths(root):
+        if path.is_file() and not path.is_symlink():
+            try:
+                path.unlink()
+                removed.append(str(path))
+            except OSError:
+                pass
+    for folder in (wake_dir(root) / "state", wake_dir(root) / "logs"):
+        if folder.is_dir() and not folder.is_symlink():
+            try:
+                folder.rmdir()
+            except OSError:
+                pass
+    return removed
+
+
 def restore_wake(*, home: str | Path | None = None, dry_run: bool = False, isolated: bool | None = None) -> dict[str, Any]:
     isolated_home = bool(home) if isolated is None else isolated
     root = resolve_home(home)
@@ -398,6 +445,7 @@ def restore_wake(*, home: str | Path | None = None, dry_run: bool = False, isola
     removed: list[str] = []
     planned = list(manifest.get("files") or []) + list(manifest.get("secrets") or [])
     planned.extend(str(path) for path in log_paths(root))
+    planned.extend(str(path) for path in _wake_leftover_paths(root))
     planned.append(str(wake_dir(root) / "config.json"))
     planned.append(str(wake_dir(root) / "manifest.json"))
     if dry_run:
@@ -419,6 +467,7 @@ def restore_wake(*, home: str | Path | None = None, dry_run: bool = False, isola
         if result.get("still_loaded"):
             still_loaded.append({"label": service.get("label"), "reason": result.get("reason")})
     removed.extend(remove_logs(root))
+    removed.extend(_remove_wake_leftovers(root))
     for item in planned:
         path = Path(item)
         if path.is_file() and not path.is_symlink():

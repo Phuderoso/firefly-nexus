@@ -7,6 +7,7 @@ import json
 import sys
 from typing import Any
 
+from firefly_nexus.wake.constants import DEFAULT_ROUND_TRIP_TIMEOUT_SEC
 from firefly_nexus.wake.detect import detect
 from firefly_nexus.wake.gui import run_guided_setup
 from firefly_nexus.wake.server import serve_participant
@@ -44,10 +45,10 @@ def main(argv: list[str] | None = None) -> int:
     setup_p.add_argument("--opt-in-headless", action="append", default=[], help="Allow a paid headless Claude wake for this client id")
     setup_p.add_argument("--enable-services", action="store_true", help="Load and start wake services after writing them")
     setup_p.add_argument("--no-enable-services", action="store_true", help="Write service files without loading the OS scheduler")
-    setup_p.add_argument("--timeout", type=float, default=20.0)
+    setup_p.add_argument("--timeout", type=float, default=DEFAULT_ROUND_TRIP_TIMEOUT_SEC)
     setup_p.add_argument("--no-start", action="store_true", help="Write config without starting listeners")
 
-    doctor_p.add_argument("--timeout", type=float, default=20.0)
+    doctor_p.add_argument("--timeout", type=float, default=DEFAULT_ROUND_TRIP_TIMEOUT_SEC)
     restore_p.add_argument("--yes", action="store_true")
     restore_p.add_argument("--dry-run", action="store_true")
     serve_p.add_argument("--participant", required=True)

@@ -15,6 +15,7 @@ from firefly_nexus.bridge.discover import (
     load_config_text,
 )
 from firefly_nexus.bridge.hello import hello
+from firefly_nexus.wake.constants import DEFAULT_ROUND_TRIP_TIMEOUT_SEC
 from firefly_nexus.wake.detect import detect
 from firefly_nexus.wake.launch import mcp_command, stable_executable
 from firefly_nexus.wake.paths import mailbox_dir, resolve_home
@@ -51,7 +52,7 @@ def first_run_setup(
     home: str | Path | None = None,
     directory: str | Path | None = None,
     clients: list[dict[str, Any]] | None = None,
-    timeout: float = 90.0,
+    timeout: float = DEFAULT_ROUND_TRIP_TIMEOUT_SEC,
     enable_services: bool = True,
 ) -> dict[str, Any]:
     root = resolve_home(home)
