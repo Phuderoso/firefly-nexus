@@ -27,7 +27,7 @@ Optional flags:
 
 - `--home DIR` and `--dir MAILBOX` for isolated installs
 - `--opt-in-desktop APP` is refused in 0.4.0 unless the test-only switch `FIREFLY_NEXUS_WAKE_DESKTOP_TEST=1` is set
-- `--opt-in-headless cursor-agent` to allow a paid headless wake and to register that participant
+- `--opt-in-headless cursor-agent` to allow a paid headless wake on macOS and to register that participant
 - `--headless-debug` to keep full headless client output in the diagnostic log
 - `--timeout SEC` for the round-trip wait (default 120). Setup, doctor, and guided setup return as soon as the reply arrives.
 - `--yes` on setup and restore
@@ -43,7 +43,7 @@ participant appears in the setup and doctor reports.
 | id | When it is chosen | Notes |
 | --- | --- | --- |
 | `webhook` | The participant has its own HTTP endpoint | Signed POST, no redirects, SSRF checks |
-| `cli` | A terminal client is installed | tmux only when a target session is set. In 0.4.0, headless wake is available only for cursor-agent, and only after explicit opt-in. The opt-in warning says Grep, Glob, and other MCP servers are not exclusively blocked. Claude, Gemini CLI, Codex, and OpenCode stay on tmux or passive. |
+| `cli` | A terminal client is installed | tmux only when a target session is set. In 0.4.0, headless wake is available only for cursor-agent on macOS, and only after explicit opt-in. The opt-in warning says Grep, Glob, and other MCP servers are not exclusively blocked. Claude, Gemini CLI, Codex, and OpenCode stay on tmux or passive. |
 | `desktop-app` | Kept in the code, and off for users in 0.4.0 | Hidden from the wizard. `--opt-in-desktop` is refused unless the test-only switch is set. On a real Mac, Cursor exposed no accessible text field. |
 | `passive` | Nothing else can wake the client | Explicit fallback with a visible warning |
 

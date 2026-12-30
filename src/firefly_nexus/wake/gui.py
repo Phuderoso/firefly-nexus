@@ -103,7 +103,7 @@ _PAGE = """<!DOCTYPE html>
 </head>
 <body>
   <h1>Firefly Nexus setup</h1>
-  <p>This page finds AI apps, connects Nexus, asks before waking a desktop app, then checks that each participant can reply.</p>
+  <p>This page finds AI apps, connects Nexus, and checks that each participant can reply.</p>
   <div id="clients">Looking for clients…</div>
   <p><button id="run" disabled>Connect, set up, and check</button> <button id="quit">Quit</button></p>
   <div id="result"></div>
@@ -126,37 +126,52 @@ _PAGE = """<!DOCTYPE html>
         pick.type = "checkbox";
         pick.dataset.client = c.client_id;
         pick.checked = true;
+        pick.id = "pick-" + c.client_id;
+        const pickLabel = document.createElement("label");
+        pickLabel.htmlFor = pick.id;
+        pickLabel.textContent = " " + c.client_id;
         const name = document.createElement("input");
         name.dataset.participant = c.client_id;
         name.value = c.client_id;
-        li.append(pick, document.createTextNode(" " + c.client_id + " as "), name);
+        li.append(pick, pickLabel, document.createTextNode(" as "), name);
+        const headlessOffered = c.kind === "cli" && c.client_id === "cursor-agent" && data.os === "macos";
         if (c.kind === "desktop" && data.desktop_wake_enabled) {
           const desk = document.createElement("input");
           desk.type = "checkbox";
           desk.dataset.desktop = c.client_id;
-          li.append(document.createTextNode(" "), desk, document.createTextNode(" Allow wake"));
+          desk.id = "desk-" + c.client_id;
+          const deskLabel = document.createElement("label");
+          deskLabel.htmlFor = desk.id;
+          deskLabel.textContent = " Allow wake";
+          li.append(document.createTextNode(" "), desk, deskLabel);
         }
-        if (c.kind === "cli" && c.client_id === "cursor-agent") {
+        if (headlessOffered) {
           const headless = document.createElement("input");
           headless.type = "checkbox";
           headless.dataset.headless = c.client_id;
+          headless.id = "headless-" + c.client_id;
+          const headlessLabel = document.createElement("label");
+          headlessLabel.htmlFor = headless.id;
+          headlessLabel.textContent = " Allow paid headless cursor-agent wake";
           const note = document.createElement("div");
           note.className = "warn";
           note.hidden = true;
           note.textContent = "cursor-agent headless wake can still use Grep and Glob, and it can still reach other MCP servers. The allow list is not exclusive.";
           headless.onchange = () => { note.hidden = !headless.checked; };
-          li.append(document.createTextNode(" "), headless, document.createTextNode(" Allow paid headless cursor-agent wake"), note);
+          li.append(document.createTextNode(" "), headless, headlessLabel, note);
         }
-        if (c.warning) {
+        const warning = String(c.warning || "");
+        const offersMissingOption = warning.includes("until you opt in") || warning.includes("Desktop wake");
+        if (warning && !offersMissingOption) {
           const warn = document.createElement("div");
           warn.className = "warn";
-          warn.textContent = c.warning;
+          warn.textContent = warning;
           li.append(warn);
         }
         if (c.kind === "desktop" && c.mcp_config === false) {
           const manual = document.createElement("div");
           manual.className = "warn";
-          manual.textContent = (c.app_name || c.client_id) + " has no automatic Nexus mailbox config. Desktop wake needs a manually connected mailbox.";
+          manual.textContent = (c.app_name || c.client_id) + " has no automatic Nexus mailbox config. Connect the local mailbox manually.";
           li.append(manual);
         }
         list.append(li);
@@ -200,6 +215,9 @@ _PAGE = """<!DOCTYPE html>
       }
     };
     document.getElementById("quit").onclick = async () => {
+      document.getElementById("run").disabled = true;
+      document.getElementById("quit").disabled = true;
+      document.getElementById("result").textContent = "Setup has stopped. You can close this tab.";
       await fetch("/api/quit", {method: "POST", headers: {"X-Nexus-Setup-Token": token}});
     };
     load();

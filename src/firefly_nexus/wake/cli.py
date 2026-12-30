@@ -77,7 +77,12 @@ def main(argv: list[str] | None = None) -> int:
                 return 2
         enable_services = bool(args.enable_services) or (bool(args.yes) and not args.home and not args.no_enable_services)
         opted_headless = list(args.opt_in_headless or [])
-        if "cursor-agent" in opted_headless:
+        if "cursor-agent" in opted_headless and sys.platform != "darwin":
+            print(
+                "cursor-agent headless wake is available only on macOS in 0.4.0.",
+                file=sys.stderr,
+            )
+        elif "cursor-agent" in opted_headless:
             print(
                 "cursor-agent headless wake can still use Grep and Glob, and it can still reach other MCP servers. "
                 "The allow list is not exclusive.",

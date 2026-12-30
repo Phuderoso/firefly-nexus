@@ -199,8 +199,15 @@ def choose_adapter(
         opted_headless = client_id in (opt_in_headless or set())
         if session and platform_cli_mode() == "tmux":
             mode = "tmux"
-        elif opted_headless and _cli_stem(binary) == "cursor-agent":
+        elif opted_headless and _cli_stem(binary) == "cursor-agent" and os_name == "macos":
             mode = "headless"
+        elif opted_headless and _cli_stem(binary) == "cursor-agent":
+            return {
+                "adapter": "passive",
+                "reason": "headless_macos_only",
+                "warning": "cursor-agent headless wake is available only on macOS in 0.4.0.",
+                "verified": False,
+            }
         elif opted_headless:
             return {
                 "adapter": "passive",

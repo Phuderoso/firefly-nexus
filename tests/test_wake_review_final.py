@@ -199,10 +199,18 @@ def test_headless_opt_in_is_cursor_agent_only_and_warns():
         {"client_id": "cursor-agent", "kind": "cli", "binary": "cursor-agent"},
         opt_in_desktop=set(),
         opt_in_headless={"cursor-agent"},
-        os_name="linux",
+        os_name="macos",
     )
     assert cursor["cli_mode"] == "headless"
     assert "Grep and Glob" in cursor["warning"]
+    linux = choose_adapter(
+        {"client_id": "cursor-agent", "kind": "cli", "binary": "cursor-agent"},
+        opt_in_desktop=set(),
+        opt_in_headless={"cursor-agent"},
+        os_name="linux",
+    )
+    assert linux["adapter"] == "passive"
+    assert linux["reason"] == "headless_macos_only"
     claude = choose_adapter(
         {"client_id": "claude-code", "kind": "cli", "binary": "claude"},
         opt_in_desktop=set(),
@@ -217,7 +225,22 @@ def test_headless_opt_in_is_cursor_agent_only_and_warns():
         opt_in_headless={"cursor-agent"},
         os_name="windows",
     )
-    assert windows.get("cli_mode") == "headless"
+    assert windows["adapter"] == "passive"
+    assert windows["reason"] == "headless_macos_only"
+
+
+def test_windows_headless_pid_check_never_calls_os_kill(tmp_path, monkeypatch):
+    from firefly_nexus.wake.adapters import _headless_running
+
+    pid_path = tmp_path / "cursor-agent.pid"
+    pid_path.write_text("123\n", encoding="utf-8")
+    monkeypatch.setattr("firefly_nexus.wake.adapters.os.name", "nt")
+
+    def boom(pid, sig):
+        raise AssertionError("os.kill must not run on Windows")
+
+    monkeypatch.setattr("firefly_nexus.wake.adapters.os.kill", boom)
+    assert _headless_running(pid_path) is False
 
 
 def test_cli_prints_the_cursor_headless_warning(tmp_path, monkeypatch, capsys):
@@ -227,15 +250,23 @@ def test_cli_prints_the_cursor_headless_warning(tmp_path, monkeypatch, capsys):
         "firefly_nexus.wake.cli.setup_wake",
         lambda **kwargs: {"ok": True, "participants": []},
     )
+    monkeypatch.setattr("firefly_nexus.wake.cli.sys.platform", "darwin")
     assert main(["wake", "setup", "--json", "--yes", "--home", str(home), "--opt-in-headless", "cursor-agent"]) == 0
     err = capsys.readouterr().err
     assert "Grep and Glob" in err
+    monkeypatch.setattr("firefly_nexus.wake.cli.sys.platform", "linux")
+    assert main(["wake", "setup", "--json", "--yes", "--home", str(home), "--opt-in-headless", "cursor-agent"]) == 0
+    assert "only on macOS" in capsys.readouterr().err
 
 
 def test_wizard_labels_cursor_agent_and_hides_desktop_wake():
     assert "Allow paid headless cursor-agent wake" in _PAGE
     assert "Allow paid headless Claude wake" not in _PAGE
     assert "data.desktop_wake_enabled" in _PAGE
+    assert 'data.os === "macos"' in _PAGE
+    assert "You can close this tab." in _PAGE
+    assert "asks before waking a desktop app" not in _PAGE
+    assert "offersMissingOption" in _PAGE
 
 
 def test_guided_setup_from_empty_home_offers_cursor_agent(tmp_path, monkeypatch):

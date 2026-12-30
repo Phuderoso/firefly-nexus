@@ -46,7 +46,8 @@ Version history for readers: https://firefly-nexus.limeprime.online/#changelog
 - Setup, doctor, and guided setup wait up to 120 seconds for a round-trip reply and return as soon as it arrives.
 - `wake setup --opt-in-headless` registers that participant on a fresh home.
 - Wake restore removes participant state files and headless diagnostic logs.
-- Headless wake in 0.4.0 is limited to cursor-agent, with the permission warning shown at opt-in.
+- Headless wake in 0.4.0 is limited to cursor-agent on macOS, with the permission warning shown at opt-in.
+- The guided setup Quit button confirms on screen, and the page no longer offers wake options that are turned off.
 - Restore of a TOML config removes only the Nexus tables and keeps later user sections.
 - A frozen macOS service runs from a complete copy of the app bundle.
 - Desktop wake stays off for users in 0.4.0 unless a test-only switch is set.

@@ -370,6 +370,8 @@ def _headless_debug(home: Path | None, participant: dict[str, Any]) -> bool:
 
 
 def _headless_running(pid_path: Path) -> bool:
+    if os.name == "nt":
+        return False
     try:
         pid = int(pid_path.read_text(encoding="utf-8").strip())
     except (OSError, ValueError):
