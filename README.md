@@ -189,6 +189,10 @@ registry.get("nexus").load()(["doctor", "--local-mcp"])
 
 See docs/RESILIENCE_INVARIANTS.md for the resilience contract.
 
+## Deprecated names
+
+The 0.4.0 names `bridge`, `firefly_nexus.bridge`, `firefly-nexus[bridge]`, and the `[bridge]` config table are deprecated. Use `nexus`, `firefly_nexus.engine`, `firefly-nexus[nexus]`, and `[nexus]`. The old names still work for this minor release. See [DEPRECATION.md](DEPRECATION.md).
+
 ## License
 
 Apache-2.0.

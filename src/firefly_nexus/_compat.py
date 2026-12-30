@@ -55,6 +55,24 @@ class _AliasLoader(importlib.abc.Loader):
     def exec_module(self, module) -> None:
         return None
 
+    def _real_loader(self):
+        spec = importlib.util.find_spec(self.real_name)
+        return None if spec is None else spec.loader
+
+    def get_code(self, fullname):
+        loader = self._real_loader()
+        get_code = getattr(loader, "get_code", None)
+        if get_code is None:
+            return None
+        return get_code(self.real_name)
+
+    def is_package(self, fullname):
+        loader = self._real_loader()
+        is_package = getattr(loader, "is_package", None)
+        if is_package is None:
+            return False
+        return bool(is_package(self.real_name))
+
 
 class _AliasFinder(importlib.abc.MetaPathFinder):
     def find_spec(self, fullname, path, target=None):

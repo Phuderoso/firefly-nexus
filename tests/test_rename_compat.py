@@ -62,6 +62,43 @@ def test_deprecated_import_alias_resolves_engine():
     assert any(issubclass(item.category, DeprecationWarning) for item in caught)
 
 
+def _alias_env() -> dict[str, str]:
+    return {**os.environ, "PYTHONPATH": str(ROOT / "src")}
+
+
+def test_deprecated_module_execution_alias_runs():
+    """0.4.0 docs and scripts used python -m firefly_nexus.bridge[.<module>]."""
+    env = _alias_env()
+    package = subprocess.run(
+        [sys.executable, "-m", "firefly_nexus.bridge", "--help"],
+        capture_output=True,
+        text=True,
+        env=env,
+        check=False,
+    )
+    assert package.returncode == 0, package.stderr
+    assert "usage:" in package.stdout.lower() or "usage:" in package.stderr.lower()
+
+    demo = subprocess.run(
+        [sys.executable, "-m", "firefly_nexus.bridge.demo"],
+        capture_output=True,
+        text=True,
+        env=env,
+        check=False,
+    )
+    assert demo.returncode == 0, demo.stderr
+    assert '"ok"' in demo.stdout or "ok" in demo.stdout.lower()
+
+    heartbeat = subprocess.run(
+        [sys.executable, "-m", "firefly_nexus.bridge.presence_heartbeat", "--help"],
+        capture_output=True,
+        text=True,
+        env=env,
+        check=False,
+    )
+    assert heartbeat.returncode == 0, heartbeat.stderr
+
+
 def test_plugin_style_cli_mcp_entry_still_works():
     """Published plugin v0.1.5 pins 0.4.0 and calls cli.main(["mcp", ...])."""
     proc = subprocess.run(

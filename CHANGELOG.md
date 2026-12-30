@@ -31,9 +31,9 @@ These 0.4.0 identifiers still work for this minor release and are not documented
 
 ### Breaking
 
-- Documented service name, module path, extra, config table, and autostart command changed as listed above.
-- doctor JSON now reports the engine under `checks.nexus`.
-- The published plugin Phuderoso/firefly-nexus-plugin v0.1.5 pins `firefly-nexus==0.4.0` and starts the server with `firefly_nexus.cli.main(["mcp", ...])`. That entry point is unchanged. A later plugin release that upgrades the server pin does not need a `bridge` import or command.
+- `firefly-nexus services` and `firefly-nexus services --json` report the built-in engine as `nexus` instead of `bridge`.
+
+The published plugin Phuderoso/firefly-nexus-plugin v0.1.5 pins `firefly-nexus==0.4.0` and starts the server with `firefly_nexus.cli.main(["mcp", ...])`. That entry point is unchanged.
 
 ## [0.4.0] - 2026-12-30
 
