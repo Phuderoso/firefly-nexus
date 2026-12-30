@@ -8,6 +8,7 @@ import stat
 import subprocess
 import sys
 import threading
+import time
 import urllib.error
 import urllib.request
 from http.client import HTTPConnection
@@ -17,13 +18,23 @@ import pytest
 
 from firefly_nexus.bridge.local_mcp import TOOLS, LocalMCP
 from firefly_nexus.cli import main
+from firefly_nexus.mcp_http.paths import token_path
 from firefly_nexus.mcp_http.server import MCPHttpError, MCPHttpServer, serve_in_thread
 from firefly_nexus.mcp_http.setup import connector_entry, restore_http, setup_http
-from firefly_nexus.mcp_http.store import read_token, token_path
+from firefly_nexus.mcp_http.store import DEFAULT_PORT, read_token, save_manifest
 from firefly_nexus.wake.detect import desktop_wake_allowed
 
 
-def _rpc(url: str, payload, *, token: str | None, host: str | None = None, origin: str | None = None, session: str | None = None):
+def _rpc(
+    url: str,
+    payload,
+    *,
+    token: str | None,
+    host: str | None = None,
+    origin: str | None = None,
+    session: str | None = None,
+    protocol: str | None = None,
+):
     data = json.dumps(payload).encode("utf-8")
     headers = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream"}
     if token is not None:
@@ -34,6 +45,8 @@ def _rpc(url: str, payload, *, token: str | None, host: str | None = None, origi
         headers["Origin"] = origin
     if session is not None:
         headers["Mcp-Session-Id"] = session
+    if protocol is not None:
+        headers["MCP-Protocol-Version"] = protocol
     req = urllib.request.Request(url, data=data, headers=headers, method="POST")
     try:
         with urllib.request.urlopen(req, timeout=5) as resp:
@@ -338,3 +351,137 @@ def test_serve_refuses_without_tokens(tmp_path, capsys):
     assert rc == 2
     err = capsys.readouterr().err
     assert "setup" in err
+
+
+def test_initialize_accepts_gemini_protocol_header(http_box):
+    _home, _mailbox, server, tokens = http_box
+    status, init, headers = _rpc(
+        server.url,
+        {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-11-25"}},
+        token=tokens["agent-a"],
+        protocol="2025-11-25",
+    )
+    assert status == 200
+    assert init["result"]["serverInfo"]["name"] == "nexus"
+    session = headers.get("Mcp-Session-Id") or headers.get("mcp-session-id")
+    status, listed, _ = _rpc(
+        server.url,
+        {"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
+        token=tokens["agent-a"],
+        session=session,
+        protocol="2025-11-25",
+    )
+    assert status == 200
+    assert [tool["name"] for tool in listed["result"]["tools"]] == [tool["name"] for tool in TOOLS]
+    status, payload, _ = _rpc(
+        server.url,
+        {"jsonrpc": "2.0", "id": 3, "method": "ping"},
+        token=tokens["agent-a"],
+        protocol="1999-01-01",
+    )
+    assert status == 400
+    assert payload["error"] == "unsupported_protocol_version"
+
+
+def test_token_files_are_unique_for_similar_participant_names(tmp_path):
+    home = tmp_path / "home"
+    home.mkdir()
+    first = setup_http(participant="agent-a", home=home, directory=home / "mailbox", port=18787, isolated=True)
+    second = setup_http(participant="agent.a", home=home, directory=home / "mailbox", port=18787, isolated=True)
+    assert first["token_file"] != second["token_file"]
+    assert Path(first["token_file"]).is_file()
+    assert Path(second["token_file"]).is_file()
+    assert read_token("agent-a", home) != read_token("agent.a", home)
+    restore_http(home=home, isolated=True)
+
+
+def test_restore_ignores_foreign_manifest_paths(tmp_path):
+    home = tmp_path / "home"
+    home.mkdir()
+    victim = tmp_path / "keep-me.txt"
+    victim.write_text("do not delete\n", encoding="utf-8")
+    setup_http(participant="agent-a", home=home, directory=home / "mailbox", port=18787, isolated=True)
+    save_manifest(
+        {
+            "files": [str(victim), str(home / "mailbox" / "state.json")],
+            "tokens": [str(victim)],
+            "services": [{"path": str(victim), "label": "not-ours", "kind": "systemd", "home": str(home)}],
+        },
+        home,
+    )
+    restored = restore_http(home=home, isolated=True)
+    assert restored["ok"] is True
+    assert victim.read_text(encoding="utf-8") == "do not delete\n"
+    assert not token_path("agent-a", home).exists()
+
+
+def test_sessions_expire_and_are_capped(tmp_path):
+    home = tmp_path / "home"
+    home.mkdir()
+    tokens = {"agent-a": "a" * 64}
+    server, _thread = serve_in_thread(
+        home=home,
+        directory=home / "mailbox",
+        host="127.0.0.1",
+        port=0,
+        tokens=tokens,
+        session_idle_sec=0.2,
+        max_sessions_per_participant=2,
+    )
+    try:
+        status, _init, headers = _rpc(
+            server.url,
+            {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}},
+            token=tokens["agent-a"],
+        )
+        assert status == 200
+        first = headers.get("Mcp-Session-Id") or headers.get("mcp-session-id")
+        time.sleep(0.35)
+        status, payload, _ = _rpc(
+            server.url,
+            {"jsonrpc": "2.0", "id": 2, "method": "ping"},
+            token=tokens["agent-a"],
+            session=first,
+        )
+        assert status == 404
+        sessions = []
+        for idx in range(3):
+            _status, _body, hdrs = _rpc(
+                server.url,
+                {"jsonrpc": "2.0", "id": 10 + idx, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}},
+                token=tokens["agent-a"],
+            )
+            sessions.append(hdrs.get("Mcp-Session-Id") or hdrs.get("mcp-session-id"))
+        status, _payload, _ = _rpc(
+            server.url,
+            {"jsonrpc": "2.0", "id": 20, "method": "ping"},
+            token=tokens["agent-a"],
+            session=sessions[0],
+        )
+        assert status == 404
+        status, payload, _ = _rpc(
+            server.url,
+            {"jsonrpc": "2.0", "id": 21, "method": "ping"},
+            token=tokens["agent-a"],
+            session=sessions[-1],
+        )
+        assert status == 200
+        assert payload["result"] == {}
+    finally:
+        server.shutdown()
+
+
+def test_default_port_and_taken_port_fail_clearly(tmp_path):
+    assert DEFAULT_PORT == 17321
+    holder = MCPHttpServer(home=tmp_path, directory=tmp_path / "mailbox", host="127.0.0.1", port=0, tokens={"agent-a": "a" * 64})
+    try:
+        with pytest.raises(MCPHttpError, match="port_in_use"):
+            MCPHttpServer(
+                home=tmp_path,
+                directory=tmp_path / "mailbox",
+                host="127.0.0.1",
+                port=holder.port,
+                tokens={"agent-a": "a" * 64},
+            )
+    finally:
+        holder.shutdown()

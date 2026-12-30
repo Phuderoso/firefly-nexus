@@ -21,7 +21,7 @@ from firefly_nexus.wake.crypto import (
     write_secret,
 )
 
-DEFAULT_PORT = 8765
+DEFAULT_PORT = 17321
 
 
 def empty_config() -> dict[str, Any]:

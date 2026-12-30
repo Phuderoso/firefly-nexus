@@ -111,6 +111,37 @@ def setup_http(
     return report
 
 
+def _owned_restore_paths(root: Path, os_name: str) -> list[Path]:
+    plan = service_plan(root, None, 0, os_name)
+    owned = [
+        config_path(root),
+        manifest_path(root),
+        Path(plan["path"]),
+    ]
+    if os_name == "windows":
+        owned.append(Path(plan["path"]).with_suffix(".cmd"))
+    folder = tokens_dir(root)
+    if folder.is_dir() and not folder.is_symlink():
+        owned.extend(sorted(path for path in folder.glob("*.token") if path.is_file() and not path.is_symlink()))
+    return owned
+
+
+def _is_owned_path(path: Path, root: Path, os_name: str) -> bool:
+    try:
+        resolved = path.resolve()
+    except OSError:
+        return False
+    expected = {item.resolve() for item in _owned_restore_paths(root, os_name) if item.exists() or item == path}
+    if resolved in expected:
+        return True
+    tokens = tokens_dir(root)
+    try:
+        resolved.relative_to(tokens.resolve())
+    except (OSError, ValueError):
+        return False
+    return resolved.parent == tokens.resolve() and resolved.suffix == ".token" and resolved.is_file()
+
+
 def restore_http(
     *,
     home: str | Path | None = None,
@@ -119,25 +150,21 @@ def restore_http(
 ) -> dict[str, Any]:
     isolated_home = bool(home) if isolated is None else isolated
     root = resolve_home(home)
-    manifest = load_manifest(root)
-    planned = list(manifest.get("files") or []) + list(manifest.get("tokens") or [])
-    planned.extend(
-        [
-            str(config_path(root)),
-            str(manifest_path(root)),
-        ]
-    )
-    folder = tokens_dir(root)
-    if folder.is_dir():
-        planned.extend(str(path) for path in sorted(folder.glob("*.token")))
+    os_name = os_name_for(root)
+    planned = [str(path) for path in _owned_restore_paths(root, os_name)]
     if dry_run:
         return {"ok": True, "command": "mcp-http.restore", "dry_run": True, "would_remove": planned}
-    os_name = os_name_for(root)
+    manifest = load_manifest(root)
     still_loaded: list[dict[str, Any]] = []
+    expected_service = service_plan(root, None, 0, os_name)
     for service in manifest.get("services") or []:
-        result = unload_http_service(service, os_name, isolated=isolated_home)
+        if str(service.get("path") or "") != str(expected_service["path"]):
+            continue
+        if str(service.get("label") or "") != str(expected_service["label"]):
+            continue
+        result = unload_http_service(expected_service, os_name, isolated=isolated_home)
         if result.get("still_loaded"):
-            still_loaded.append({"label": service.get("label"), "reason": result.get("reason")})
+            still_loaded.append({"label": expected_service.get("label"), "reason": result.get("reason")})
     removed: list[str] = []
     seen: set[str] = set()
     for item in planned:
@@ -145,12 +172,15 @@ def restore_http(
             continue
         seen.add(item)
         path = Path(item)
+        if not _is_owned_path(path, root, os_name):
+            continue
         if path.is_file() and not path.is_symlink():
             try:
                 path.unlink()
                 removed.append(str(path))
             except OSError:
                 pass
+    folder = tokens_dir(root)
     for extra in (folder, http_dir(root) / "services", http_dir(root)):
         if extra.is_dir() and not extra.is_symlink():
             try:

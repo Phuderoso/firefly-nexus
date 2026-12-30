@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import os
 from pathlib import Path
 
@@ -29,13 +30,16 @@ def tokens_dir(home: str | Path | None = None) -> Path:
     return http_dir(home) / TOKENS_DIR_NAME
 
 
-def participant_slug(participant: str) -> str:
-    slug = "".join(ch if ch.isalnum() or ch in "-_" else "-" for ch in participant.strip().lower())
-    return slug.strip("-") or "participant"
+def participant_token_id(participant: str) -> str:
+    """Stable file id for the exact participant name, including case and punctuation."""
+    digest = hashlib.sha256(participant.encode("utf-8")).hexdigest()[:20]
+    safe = "".join(ch if ch.isalnum() or ch in "-_" else "-" for ch in participant)
+    safe = safe.strip("-")[:32] or "participant"
+    return f"{safe}-{digest}"
 
 
 def token_path(participant: str, home: str | Path | None = None) -> Path:
-    return tokens_dir(home) / f"{participant_slug(participant)}.token"
+    return tokens_dir(home) / f"{participant_token_id(participant)}.token"
 
 
 def resolve_mailbox(home: str | Path | None = None, directory: str | Path | None = None) -> Path:
@@ -51,7 +55,7 @@ __all__ = [
     "config_path",
     "http_dir",
     "manifest_path",
-    "participant_slug",
+    "participant_token_id",
     "resolve_home",
     "resolve_mailbox",
     "token_path",

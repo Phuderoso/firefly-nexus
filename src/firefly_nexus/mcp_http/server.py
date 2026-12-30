@@ -13,6 +13,7 @@ import json
 import os
 import secrets
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
@@ -26,6 +27,9 @@ MAX_BODY_BYTES = 64 * 1024
 MCP_PATH = "/mcp"
 SESSION_HEADER = "Mcp-Session-Id"
 PROTOCOL_HEADER = "MCP-Protocol-Version"
+HTTP_PROTOCOL_VERSIONS = (*PROTOCOL_VERSIONS, "2025-11-25")
+SESSION_IDLE_SEC = 30 * 60
+MAX_SESSIONS_PER_PARTICIPANT = 8
 
 
 class MCPHttpError(ValueError):
@@ -90,21 +94,29 @@ class MCPHttpServer:
         host: str = "127.0.0.1",
         port: int = DEFAULT_PORT,
         tokens: dict[str, str] | None = None,
+        session_idle_sec: float = SESSION_IDLE_SEC,
+        max_sessions_per_participant: int = MAX_SESSIONS_PER_PARTICIPANT,
     ) -> None:
         check_bind_host(host)
         self.home = home
         self.directory = directory
         self.host = host
+        self.session_idle_sec = float(session_idle_sec)
+        self.max_sessions_per_participant = int(max_sessions_per_participant)
         self._tokens_override = dict(tokens) if tokens is not None else None
         self._handlers: dict[str, LocalMCP] = {}
         self._handler_locks: dict[str, threading.Lock] = {}
-        self._sessions: dict[str, str] = {}
+        self._sessions: dict[str, dict[str, Any]] = {}
         self._lock = threading.Lock()
         bind_host = "127.0.0.1" if host == "localhost" else host
-        self._httpd = _ReuseHTTPServer((bind_host, int(port)), self._make_handler())
+        try:
+            self._httpd = _ReuseHTTPServer((bind_host, int(port)), self._make_handler())
+        except OSError as exc:
+            raise MCPHttpError(f"port_in_use: {int(port)}") from exc
         self.port = int(self._httpd.server_address[1])
         self.url = f"http://127.0.0.1:{self.port}{MCP_PATH}"
         self._thread: threading.Thread | None = None
+        self._serving = False
 
     def tokens(self) -> dict[str, str]:
         if self._tokens_override is not None:
@@ -133,17 +145,44 @@ class MCPHttpServer:
                 self._handler_locks[participant] = threading.Lock()
             return server, self._handler_locks[participant]
 
+    def _purge_idle_locked(self, now: float) -> None:
+        expired = [
+            sid
+            for sid, row in self._sessions.items()
+            if now - float(row.get("seen") or 0) > self.session_idle_sec
+        ]
+        for sid in expired:
+            self._sessions.pop(sid, None)
+
     def new_session(self, participant: str) -> str:
         sid = secrets.token_urlsafe(24)
+        now = time.time()
         with self._lock:
-            self._sessions[sid] = participant
+            self._purge_idle_locked(now)
+            owned = [
+                (float(row.get("seen") or 0), key)
+                for key, row in self._sessions.items()
+                if row.get("participant") == participant
+            ]
+            if len(owned) >= self.max_sessions_per_participant:
+                owned.sort()
+                overflow = len(owned) - self.max_sessions_per_participant + 1
+                for _seen, key in owned[:overflow]:
+                    self._sessions.pop(key, None)
+            self._sessions[sid] = {"participant": participant, "seen": now}
         return sid
 
     def session_participant(self, sid: str | None) -> str | None:
         if not sid:
             return None
+        now = time.time()
         with self._lock:
-            return self._sessions.get(sid)
+            self._purge_idle_locked(now)
+            row = self._sessions.get(sid)
+            if row is None:
+                return None
+            row["seen"] = now
+            return str(row.get("participant") or "") or None
 
     def drop_session(self, sid: str | None) -> None:
         if not sid:
@@ -152,14 +191,18 @@ class MCPHttpServer:
             self._sessions.pop(sid, None)
 
     def start_background(self) -> None:
+        self._serving = True
         self._thread = threading.Thread(target=self._httpd.serve_forever, daemon=True)
         self._thread.start()
 
     def serve_forever(self) -> None:
+        self._serving = True
         self._httpd.serve_forever()
 
     def shutdown(self) -> None:
-        self._httpd.shutdown()
+        if self._serving:
+            self._httpd.shutdown()
+            self._serving = False
         self._httpd.server_close()
 
     def _make_handler(self):
@@ -255,10 +298,6 @@ class MCPHttpServer:
                 participant = self._participant()
                 if participant is None:
                     return
-                version = (self.headers.get(PROTOCOL_HEADER) or "").strip()
-                if version and version not in PROTOCOL_VERSIONS:
-                    self._deny(400, "unsupported_protocol_version")
-                    return
                 raw = self._read_body()
                 if raw is None:
                     return
@@ -266,6 +305,13 @@ class MCPHttpServer:
                     payload = json.loads(raw.decode("utf-8") or "null")
                 except (ValueError, UnicodeDecodeError):
                     self._json_rpc(400, {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "Parse error"}})
+                    return
+                version = (self.headers.get(PROTOCOL_HEADER) or "").strip()
+                initializing = isinstance(payload, dict) and payload.get("method") == "initialize"
+                if isinstance(payload, list):
+                    initializing = any(isinstance(item, dict) and item.get("method") == "initialize" for item in payload)
+                if version and not initializing and version not in HTTP_PROTOCOL_VERSIONS:
+                    self._deny(400, "unsupported_protocol_version")
                     return
                 session_id = self.headers.get(SESSION_HEADER)
                 issued = None
@@ -337,6 +383,8 @@ class MCPHttpServer:
 
 def serve_in_thread(**kwargs: Any) -> tuple[MCPHttpServer, threading.Thread]:
     server = MCPHttpServer(**kwargs)
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
-    thread.start()
+    server.start_background()
+    thread = server._thread
+    if thread is None:
+        raise MCPHttpError("server_thread_missing")
     return server, thread

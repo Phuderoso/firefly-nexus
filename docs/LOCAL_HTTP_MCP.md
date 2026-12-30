@@ -5,10 +5,14 @@ Gemini.app on macOS, only accept an MCP URL. `firefly-nexus mcp-http` is the
 opt-in loopback Streamable HTTP transport for that case. It exposes the same
 tools as `firefly-nexus mcp` and reuses that handler.
 
-The listener binds to `127.0.0.1`. Each participant has a random bearer token
-in a 0600 file. The token selects the participant identity. Host and Origin
-are checked, bodies are capped, and the server does not log tokens or message
-bodies.
+The listener binds to `127.0.0.1` on port 17321 unless `--port` is set. If that
+port is taken, serve fails instead of picking another port. Each participant
+has a random bearer token in a 0600 file named from the exact participant
+string. The token selects the participant identity. Host and Origin are
+checked, bodies are capped, sessions expire when idle and are capped per
+participant, and the server does not log tokens or message bodies. `initialize`
+is not rejected for an unknown `MCP-Protocol-Version` header; later requests
+may carry `2025-11-25`.
 
 Desktop wake stays gated off.
 
