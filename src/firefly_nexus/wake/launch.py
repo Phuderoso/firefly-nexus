@@ -47,10 +47,19 @@ def service_path(home: str | Path | None = None) -> str:
     parts = [
         str(Path.home() / ".local" / "bin"),
         "/opt/homebrew/bin",
+        "/opt/homebrew/sbin",
         "/usr/local/bin",
         "/usr/bin",
         "/bin",
+        "/usr/sbin",
+        "/sbin",
     ]
+    if os.name == "nt":
+        parts = [
+            str(Path.home() / ".local" / "bin"),
+            str(Path.home() / "AppData" / "Roaming" / "npm"),
+            os.environ.get("SystemRoot", r"C:\Windows") + r"\System32",
+        ]
     if home:
         parts.insert(0, str(Path(home) / ".local" / "bin"))
     current = os.environ.get("PATH") or ""

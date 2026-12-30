@@ -34,6 +34,9 @@ Version history for readers: https://firefly-nexus.limeprime.online/#changelog
 ### Changed
 
 - Local `send_message` still stores the message when a wake adapter is down, and returns `wake_failed` instead of claiming the recipient was notified.
+- macOS composer lookup stores `entire contents` before iterating, and a total lookup failure is reported instead of `no_composer`.
+- Wake services persist a PATH that includes Homebrew and other user binary directories.
+- Isolated restore unloads a launchd job only when that job belongs to the isolated home.
 
 ## [0.3.3] - 2026-12-24
 

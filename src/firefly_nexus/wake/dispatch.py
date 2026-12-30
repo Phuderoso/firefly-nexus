@@ -41,7 +41,7 @@ def _post(url: str, body: bytes, signature: str) -> tuple[int, dict[str, Any]]:
             payload = {}
         return int(exc.code), payload
     except Exception as exc:
-        raise ConnectionError(type(exc).__name__) from exc
+        raise ConnectionError("adapter_unreachable") from exc
     try:
         payload = json_loads(raw)
     except Exception:
@@ -99,8 +99,8 @@ def dispatch_wake(
         signature = sign(secret, body)
         try:
             code, payload = _post(url, body, signature)
-        except ConnectionError as exc:
-            last_reason = str(exc) or "adapter_unreachable"
+        except ConnectionError:
+            last_reason = "adapter_unreachable"
             continue
         if code == 401:
             return {"wake": "wake_failed", "wake_mode": adapter, "reason": "unauthorized"}

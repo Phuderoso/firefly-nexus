@@ -163,15 +163,17 @@ def choose_adapter(client: dict[str, Any], *, opt_in_desktop: set[str], os_name:
             "verified": False,
         }
     if client.get("kind") == "cli":
-        mode = platform_cli_mode()
         binary = str(client.get("binary") or expected_cli_binary(client_id))
-        unverified = binary in {"gemini", "cursor-agent", "opencode"}
+        resolved = shutil.which(binary) or binary
+        session = str(client.get("tmux_session") or os.environ.get("FIREFLY_NEXUS_WAKE_TMUX_SESSION") or "")
+        mode = "tmux" if session and platform_cli_mode() == "tmux" else "headless"
         return {
             "adapter": "cli",
-            "cli_mode": "headless",
-            "cli_binary": binary,
-            "verified": False if unverified else mode == "tmux",
-            "note": "Headless flags are unverified for this client." if unverified else "",
+            "cli_mode": mode,
+            "cli_binary": resolved,
+            "tmux_session": session if mode == "tmux" else "",
+            "verified": False,
+            "note": "Headless flags are unverified for this client." if binary in {"gemini", "cursor-agent", "opencode"} else "",
         }
     if client.get("kind") == "desktop":
         if client_id not in opt_in_desktop and client.get("app_name") not in opt_in_desktop:

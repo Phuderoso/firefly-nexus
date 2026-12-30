@@ -351,37 +351,61 @@ def _macos_user_typing(app_name: str, first_text: str) -> bool:
     return str(second.get("text") or "") != first_text
 
 
-def _macos_dialog_present(app_name: str) -> bool:
-    process = process_names_for(app_name)[0]
-    script = f'''
+def macos_dialog_script(process: str) -> str:
+    """Return the dialog probe. AXSystemDialog blocks only when it has no composer."""
+    return f'''
 tell application "System Events"
   if not (exists process "{process}") then return "no"
   tell process "{process}"
-    repeat with w in windows
+    set wins to windows
+    repeat with w in wins
+      set roleText to ""
+      set subroleText to ""
       try
-        if (role of w as text) is "AXSheet" then return "yes"
-        if (subrole of w as text) is "AXDialog" then return "yes"
+        set roleText to role of w as text
       end try
+      try
+        set subroleText to subrole of w as text
+      end try
+      if roleText is "AXSheet" or subroleText is "AXDialog" then return "yes"
+      if subroleText is "AXSystemDialog" then
+        set hasComposer to false
+        set scanned to 0
+        try
+          set ec to entire contents of w
+          repeat with e in ec
+            set scanned to scanned + 1
+            try
+              set r to role of e as text
+              if r is "AXTextArea" or r is "AXTextField" then set hasComposer to true
+            end try
+          end repeat
+        end try
+        if hasComposer is false then return "yes"
+      end if
     end repeat
   end tell
 end tell
 return "no"
 '''
-    proc = subprocess.run(["/usr/bin/osascript", "-"], input=script, capture_output=True, text=True, timeout=15, check=False)
-    return "yes" in (proc.stdout or "").lower()
 
 
-def _macos_composer_state(app_name: str) -> dict[str, Any]:
-    process = process_names_for(app_name)[0]
-    script = f'''
+def macos_composer_script(process: str) -> str:
+    """Look up the composer. Store entire contents before iterating."""
+    return f'''
 tell application "System Events"
   if not (exists process "{process}") then return "no_process"
   tell process "{process}"
-    if (count of windows) is 0 then return "no_window"
+    set wins to windows
+    if (count of wins) is 0 then return "no_window"
     set fallback to missing value
-    repeat with w in windows
+    set scanned to 0
+    set failures to 0
+    repeat with w in wins
       try
-        repeat with e in (entire contents of w)
+        set ec to entire contents of w
+        repeat with e in ec
+          set scanned to scanned + 1
           try
             set r to role of e as text
             if r is "AXTextArea" or r is "AXTextField" then
@@ -398,37 +422,33 @@ tell application "System Events"
               end if
               if fallback is missing value then set fallback to v
             end if
+          on error
+            set failures to failures + 1
           end try
         end repeat
+      on error
+        set failures to failures + 1
       end try
     end repeat
     if fallback is not missing value then return "found|" & fallback
+    if scanned is 0 or failures is greater than or equal to scanned then return "lookup_failed"
     return "no_composer"
   end tell
 end tell
 '''
-    proc = subprocess.run(["/usr/bin/osascript", "-"], input=script, capture_output=True, text=True, timeout=20, check=False)
-    if proc.returncode != 0:
-        err = (proc.stderr or "").lower()
-        if "assistive" in err or "not allowed" in err or "-1719" in err or "-25211" in err:
-            return {"status": "accessibility_required", "text": ""}
-        return {"status": "ax_error", "text": ""}
-    out = (proc.stdout or "").rstrip("\n")
-    if out.startswith("found|"):
-        return {"status": "found", "text": out.split("|", 1)[1]}
-    return {"status": out.strip() or "ax_error", "text": ""}
 
 
-def _macos_focus_composer(app_name: str) -> bool:
-    process = process_names_for(app_name)[0]
-    script = f'''
+def macos_focus_script(app_name: str, process: str) -> str:
+    return f'''
 tell application "{app_name}" to activate
 delay 0.4
 tell application "System Events" to tell process "{process}"
   set frontmost to true
-  repeat with w in windows
+  set wins to windows
+  repeat with w in wins
     try
-      repeat with e in (entire contents of w)
+      set ec to entire contents of w
+      repeat with e in ec
         try
           set r to role of e as text
           if r is "AXTextArea" or r is "AXTextField" then
@@ -442,7 +462,55 @@ tell application "System Events" to tell process "{process}"
 end tell
 return "fail"
 '''
-    proc = subprocess.run(["/usr/bin/osascript", "-"], input=script, capture_output=True, text=True, timeout=20, check=False)
+
+
+def _macos_dialog_present(app_name: str) -> bool:
+    process = process_names_for(app_name)[0]
+    proc = subprocess.run(
+        ["/usr/bin/osascript", "-"],
+        input=macos_dialog_script(process),
+        capture_output=True,
+        text=True,
+        timeout=15,
+        check=False,
+    )
+    if proc.returncode != 0:
+        return True
+    return "yes" in (proc.stdout or "").lower()
+
+
+def _macos_composer_state(app_name: str) -> dict[str, Any]:
+    process = process_names_for(app_name)[0]
+    proc = subprocess.run(
+        ["/usr/bin/osascript", "-"],
+        input=macos_composer_script(process),
+        capture_output=True,
+        text=True,
+        timeout=20,
+        check=False,
+    )
+    if proc.returncode != 0:
+        err = (proc.stderr or "").lower()
+        if "assistive" in err or "not allowed" in err or "-1719" in err or "-25211" in err:
+            return {"status": "accessibility_required", "text": ""}
+        return {"status": "lookup_failed", "text": ""}
+    out = (proc.stdout or "").rstrip("\n")
+    if out.startswith("found|"):
+        return {"status": "found", "text": out.split("|", 1)[1]}
+    status = out.strip() or "lookup_failed"
+    return {"status": status, "text": ""}
+
+
+def _macos_focus_composer(app_name: str) -> bool:
+    process = process_names_for(app_name)[0]
+    proc = subprocess.run(
+        ["/usr/bin/osascript", "-"],
+        input=macos_focus_script(app_name, process),
+        capture_output=True,
+        text=True,
+        timeout=20,
+        check=False,
+    )
     return proc.returncode == 0 and "ok" in (proc.stdout or "")
 
 

@@ -132,14 +132,17 @@ class CliAdapter(WakeAdapter):
         if os.name == "nt" and mode == "tmux":
             mode = "headless"
         if mode == "tmux":
-            if not shutil.which("tmux"):
-                return {"ok": False, "adapter": self.adapter_id, "reason": "tmux_missing"}
             session = str(self.participant.get("tmux_session") or "")
             if not session:
-                return {"ok": False, "adapter": self.adapter_id, "reason": "tmux_session_missing"}
-            return {"ok": True, "adapter": self.adapter_id, "mode": "tmux", "session": session}
-        if not binary or not shutil.which(binary):
+                mode = "headless"
+            elif not shutil.which("tmux"):
+                return {"ok": False, "adapter": self.adapter_id, "reason": "tmux_missing"}
+            else:
+                return {"ok": True, "adapter": self.adapter_id, "mode": "tmux", "session": session}
+        resolved = binary if binary and Path(binary).is_file() else (shutil.which(binary) if binary else None)
+        if not resolved:
             return {"ok": False, "adapter": self.adapter_id, "reason": "cli_missing", "binary": binary}
+        binary = Path(resolved).name if Path(str(resolved)).is_file() else binary
         if binary not in HEADLESS_ARGV and not self.participant.get("headless_argv"):
             return {
                 "ok": False,

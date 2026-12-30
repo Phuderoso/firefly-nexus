@@ -34,6 +34,7 @@ def service_plan(home: Path, participant: str, os_name: str) -> dict[str, Any]:
         "argv": args,
         "participant": participant,
         "label": label,
+        "home": str(home),
     }
 
 
@@ -62,14 +63,22 @@ def write_service(plan: dict[str, Any], os_name: str) -> None:
   <key>EnvironmentVariables</key>
   <dict>
     <key>PATH</key>
-    <string>{xml_escape(service_path())}</string>
+    <string>{xml_escape(service_path(plan.get("home")))}</string>
   </dict>
 </dict>
 </plist>
 """
     elif os_name == "windows":
-        command = argv[0]
-        arguments = " ".join(windows_quote(item) for item in argv[1:])
+        launcher = path.with_suffix(".cmd")
+        quoted = " ".join(windows_quote(item) for item in argv)
+        launcher.write_text(
+            "@echo off\r\n"
+            f"set PATH={service_path(plan.get('home'))}\r\n"
+            f"{quoted}\r\n",
+            encoding="utf-8",
+        )
+        command = str(launcher)
+        arguments = ""
         text = f"""<?xml version="1.0" encoding="UTF-8"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <Triggers><LogonTrigger><Enabled>true</Enabled></LogonTrigger></Triggers>
@@ -83,7 +92,7 @@ def write_service(plan: dict[str, Any], os_name: str) -> None:
         text = (
             "[Unit]\nDescription=Firefly Nexus wake listener\n\n"
             "[Service]\nType=simple\n"
-            f"Environment=PATH={service_path()}\n"
+            f"Environment=PATH={service_path(plan.get('home'))}\n"
             f"ExecStart={exec_start}\nRestart=on-failure\n\n"
             "[Install]\nWantedBy=default.target\n"
         )
@@ -124,9 +133,55 @@ def load_service(plan: dict[str, Any], os_name: str, *, isolated: bool) -> dict[
     return {"loaded": reloaded == 0 and enabled == 0, "kind": "systemd", "label": label}
 
 
+def _capture(argv: list[str]) -> tuple[int, str]:
+    try:
+        proc = subprocess.run(argv, capture_output=True, text=True, timeout=20, check=False)
+    except OSError:
+        return 1, ""
+    return int(proc.returncode), (proc.stdout or "") + (proc.stderr or "")
+
+
+def loaded_job_state(plan: dict[str, Any], os_name: str) -> dict[str, Any]:
+    """Say whether a loaded job belongs to this plan's home.
+
+    Isolated restore may unload a job only when the plist path or --home
+    argument matches. A same-label job for another home is left alone.
+    """
+    label = str(plan.get("label") or "")
+    home = str(plan.get("home") or "")
+    path = str(plan.get("path") or "")
+    kind = str(plan.get("kind") or "")
+    if os_name == "macos" or kind == "launchd":
+        uid = os.getuid() if hasattr(os, "getuid") else ""
+        code, text = _capture(["launchctl", "print", f"gui/{uid}/{label}"])
+        if code != 0 or not text.strip():
+            return {"loaded": False, "owner": "absent"}
+        belongs = (path and path in text) or (home and "--home" in text and home in text)
+        return {"loaded": True, "owner": "ours" if belongs else "foreign", "detail": text[:200]}
+    if os_name == "windows" or kind == "windows-task":
+        code, text = _capture(["schtasks", "/Query", "/TN", label, "/XML"])
+        if code != 0:
+            return {"loaded": False, "owner": "absent"}
+        belongs = (path and path in text) or (home and home in text)
+        return {"loaded": True, "owner": "ours" if belongs else "foreign"}
+    code, text = _capture(["systemctl", "--user", "show", label, "-p", "FragmentPath", "-p", "ExecStart", "-p", "ActiveState"])
+    if code != 0 or "ActiveState=inactive" in text or "could not be found" in text.lower():
+        return {"loaded": False, "owner": "absent"}
+    belongs = (path and path in text) or (home and home in text)
+    active = "ActiveState=active" in text or "ActiveState=activating" in text
+    if not active and "FragmentPath=" in text and path and path not in text:
+        return {"loaded": False, "owner": "absent"}
+    return {"loaded": active or bool(text.strip()), "owner": "ours" if belongs else "foreign"}
+
+
 def unload_service(plan: dict[str, Any], os_name: str, *, isolated: bool) -> dict[str, Any]:
-    if isolated:
+    state = loaded_job_state(plan, os_name)
+    if isolated and state.get("owner") != "ours":
+        if state.get("loaded"):
+            return {"unloaded": False, "still_loaded": True, "reason": "loaded_job_not_owned", "owner": state.get("owner")}
         return {"unloaded": False, "reason": "isolated_home"}
+    if state.get("owner") == "foreign":
+        return {"unloaded": False, "still_loaded": True, "reason": "loaded_job_not_owned", "owner": "foreign"}
     path = str(plan.get("path") or "")
     label = str(plan.get("label") or "")
     kind = str(plan.get("kind") or "")
@@ -134,7 +189,8 @@ def unload_service(plan: dict[str, Any], os_name: str, *, isolated: bool) -> dic
         uid = os.getuid() if hasattr(os, "getuid") else ""
         boot = _run(["launchctl", "bootout", f"gui/{uid}", path])
         unloaded = _run(["launchctl", "unload", path])
-        return {"unloaded": boot == 0 or unloaded == 0, "kind": "launchd"}
+        after = loaded_job_state(plan, os_name)
+        return {"unloaded": not after.get("loaded"), "still_loaded": bool(after.get("loaded")), "kind": "launchd", "boot": boot, "unload": unloaded}
     if os_name == "windows" or kind == "windows-task":
         _run(["schtasks", "/End", "/TN", label])
         deleted = _run(["schtasks", "/Delete", "/TN", label, "/F"])

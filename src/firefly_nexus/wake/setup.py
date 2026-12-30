@@ -200,24 +200,35 @@ def setup_wake(
             "name": name,
             "adapter": "passive",
             "self_names": [name],
-            "warning": f"{name} does not wake on its own; messages wait until someone opens the client.",
         }
         if client:
             adapter = str(client.get("adapter") or "passive")
             row["adapter"] = adapter
             row["client_id"] = client.get("client_id")
             if adapter == "cli":
-                row["cli_mode"] = client.get("cli_mode") or "headless"
+                session = str(client.get("tmux_session") or os.environ.get("FIREFLY_NEXUS_WAKE_TMUX_SESSION") or "")
+                mode = str(client.get("cli_mode") or "headless")
+                if mode == "tmux" and not session:
+                    mode = "headless"
+                row["cli_mode"] = mode
                 row["cli_binary"] = client.get("cli_binary")
-                row["tmux_session"] = client.get("tmux_session") or os.environ.get("FIREFLY_NEXUS_WAKE_TMUX_SESSION") or ""
+                if mode == "tmux":
+                    row["tmux_session"] = session
             if adapter == "desktop-app":
                 row["desktop_app"] = client.get("desktop_app")
                 row["opt_in_desktop"] = True
             if adapter == "webhook":
                 row["target_url"] = client.get("target_url")
-            if client.get("warning"):
+            if adapter == "passive":
+                row["warning"] = client.get("warning") or (
+                    f"{name} does not wake on its own; messages wait until someone opens the client."
+                )
+                report["warnings"].append({"participant": name, "warning": row["warning"]})
+            elif client.get("warning"):
                 row["warning"] = client["warning"]
                 report["warnings"].append({"participant": name, "warning": client["warning"]})
+        else:
+            row["warning"] = f"{name} does not wake on its own; messages wait until someone opens the client."
         if adapter != "passive":
             port = int((cfg.get("participants") or {}).get(name, {}).get("port") or 0) or _free_port()
             row["port"] = port
@@ -234,7 +245,7 @@ def setup_wake(
             manifest["files"].append(plan["path"])
             manifest["urls"].append(row["listen_url"])
         planned_rows[name] = row
-        if adapter == "passive":
+        if adapter == "passive" and not client:
             report["warnings"].append(
                 {
                     "participant": name,
@@ -383,8 +394,11 @@ def restore_wake(*, home: str | Path | None = None, dry_run: bool = False, isola
             path.write_bytes(backup.read_bytes())
             restored_configs.append(str(path))
     os_name = detect(home=root).get("os") or "linux"
+    still_loaded: list[dict[str, Any]] = []
     for service in manifest.get("services") or []:
-        unload_service(service, str(os_name), isolated=isolated_home)
+        result = unload_service(service, str(os_name), isolated=isolated_home)
+        if result.get("still_loaded"):
+            still_loaded.append({"label": service.get("label"), "reason": result.get("reason")})
     removed.extend(remove_logs(root))
     for item in planned:
         path = Path(item)
@@ -416,7 +430,8 @@ def restore_wake(*, home: str | Path | None = None, dry_run: bool = False, isola
         if row.get("listen_url"):
             leftover_urls.append(row["listen_url"])
     return {
-        "ok": not leftover_secrets and not leftover_urls,
+        "ok": not leftover_secrets and not leftover_urls and not still_loaded,
+        "still_loaded": still_loaded,
         "command": "wake.restore",
         "removed": removed,
         "leftover_secrets": leftover_secrets,
