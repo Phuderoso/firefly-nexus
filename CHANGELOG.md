@@ -23,6 +23,7 @@ Version history for readers: https://firefly-nexus.limeprime.online/#changelog
 
 ### Added
 
+- Opt-in loopback Streamable HTTP MCP (`firefly-nexus mcp-http`) for clients that need a URL, with per-participant bearer tokens, Host/Origin checks, and user-service setup/restore. stdio `firefly-nexus mcp` is unchanged.
 - Pluggable wake adapters (`webhook`, `cli`, `desktop-app`, `passive`) so a connected client can be nudged to call `read_messages` without a human relay.
 - `firefly-nexus wake detect|setup|doctor|status|restore|serve` with `--json` for Firefly Nexus Connect.
 - Round-trip gate: setup and doctor report `wake=ok` only after the same participant replies through Nexus with the ping nonce.

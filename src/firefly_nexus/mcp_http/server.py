@@ -1,0 +1,342 @@
+"""Streamable HTTP MCP endpoint for the local mailbox.
+
+Binds to loopback only. Each participant has a random bearer token stored as a
+0600 file; the token selects the LocalMCP identity. Request logs never include
+tokens or message bodies.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import hmac
+import json
+import os
+import secrets
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlparse
+
+from firefly_nexus.bridge.local_mcp import PROTOCOL_VERSIONS, LocalMCP, ToolError
+from firefly_nexus.mcp_http.store import DEFAULT_PORT, list_participant_tokens
+
+LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
+MAX_BODY_BYTES = 64 * 1024
+MCP_PATH = "/mcp"
+SESSION_HEADER = "Mcp-Session-Id"
+PROTOCOL_HEADER = "MCP-Protocol-Version"
+
+
+class MCPHttpError(ValueError):
+    pass
+
+
+def check_bind_host(host: str) -> str:
+    if host not in LOOPBACK_HOSTS:
+        raise MCPHttpError("mcp_http_binds_to_loopback_only")
+    return host
+
+
+def parse_host_header(header: str) -> tuple[str, str | None]:
+    host = (header or "").strip().lower()
+    if not host:
+        return "", None
+    if host.startswith("["):
+        end = host.find("]")
+        if end < 0:
+            return "", None
+        name = host[1:end]
+        rest = host[end + 1 :]
+        port = rest[1:] if rest.startswith(":") else None
+        return name, port
+    if host.count(":") == 1:
+        name, port = host.rsplit(":", 1)
+        return name, port
+    return host, None
+
+
+def allowed_host(header: str, port: int) -> bool:
+    name, port_text = parse_host_header(header)
+    if name not in LOOPBACK_HOSTS:
+        return False
+    return not (port_text and port_text != str(port))
+
+
+def allowed_origin(header: str | None) -> bool:
+    if not header:
+        return True
+    parsed = urlparse(header)
+    if parsed.scheme not in {"http", "https"}:
+        return False
+    return (parsed.hostname or "").lower() in LOOPBACK_HOSTS
+
+
+def _token_digest(value: str) -> bytes:
+    return hashlib.sha256(value.encode("utf-8")).digest()
+
+
+class _ReuseHTTPServer(ThreadingHTTPServer):
+    allow_reuse_address = os.name != "nt"
+    daemon_threads = True
+
+
+class MCPHttpServer:
+    def __init__(
+        self,
+        *,
+        home: str | Path | None = None,
+        directory: str | Path | None = None,
+        host: str = "127.0.0.1",
+        port: int = DEFAULT_PORT,
+        tokens: dict[str, str] | None = None,
+    ) -> None:
+        check_bind_host(host)
+        self.home = home
+        self.directory = directory
+        self.host = host
+        self._tokens_override = dict(tokens) if tokens is not None else None
+        self._handlers: dict[str, LocalMCP] = {}
+        self._handler_locks: dict[str, threading.Lock] = {}
+        self._sessions: dict[str, str] = {}
+        self._lock = threading.Lock()
+        bind_host = "127.0.0.1" if host == "localhost" else host
+        self._httpd = _ReuseHTTPServer((bind_host, int(port)), self._make_handler())
+        self.port = int(self._httpd.server_address[1])
+        self.url = f"http://127.0.0.1:{self.port}{MCP_PATH}"
+        self._thread: threading.Thread | None = None
+
+    def tokens(self) -> dict[str, str]:
+        if self._tokens_override is not None:
+            return dict(self._tokens_override)
+        return list_participant_tokens(self.home)
+
+    def participant_for(self, authorization: str | None) -> str | None:
+        if not authorization or not authorization.startswith("Bearer "):
+            return None
+        presented = authorization[7:].strip()
+        if not presented:
+            return None
+        digest = _token_digest(presented)
+        matched: str | None = None
+        for name, token in self.tokens().items():
+            if hmac.compare_digest(digest, _token_digest(token)):
+                matched = name
+        return matched
+
+    def handler_for(self, participant: str) -> tuple[LocalMCP, threading.Lock]:
+        with self._lock:
+            server = self._handlers.get(participant)
+            if server is None:
+                server = LocalMCP(self.directory, participant)
+                self._handlers[participant] = server
+                self._handler_locks[participant] = threading.Lock()
+            return server, self._handler_locks[participant]
+
+    def new_session(self, participant: str) -> str:
+        sid = secrets.token_urlsafe(24)
+        with self._lock:
+            self._sessions[sid] = participant
+        return sid
+
+    def session_participant(self, sid: str | None) -> str | None:
+        if not sid:
+            return None
+        with self._lock:
+            return self._sessions.get(sid)
+
+    def drop_session(self, sid: str | None) -> None:
+        if not sid:
+            return
+        with self._lock:
+            self._sessions.pop(sid, None)
+
+    def start_background(self) -> None:
+        self._thread = threading.Thread(target=self._httpd.serve_forever, daemon=True)
+        self._thread.start()
+
+    def serve_forever(self) -> None:
+        self._httpd.serve_forever()
+
+    def shutdown(self) -> None:
+        self._httpd.shutdown()
+        self._httpd.server_close()
+
+    def _make_handler(self):
+        owner = self
+
+        class Handler(BaseHTTPRequestHandler):
+            timeout = 15
+            protocol_version = "HTTP/1.1"
+
+            def log_message(self, fmt: str, *args: Any) -> None:
+                return
+
+            def _deny(self, status: int, error: str) -> None:
+                body = json.dumps({"error": error}, ensure_ascii=False).encode("utf-8")
+                self.send_response(status)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                self.wfile.write(body)
+
+            def _guard_network(self) -> bool:
+                if not allowed_host(self.headers.get("Host", ""), owner.port):
+                    self._deny(403, "invalid_host")
+                    return False
+                if not allowed_origin(self.headers.get("Origin")):
+                    self._deny(403, "invalid_origin")
+                    return False
+                return True
+
+            def _participant(self) -> str | None:
+                name = owner.participant_for(self.headers.get("Authorization"))
+                if name is None:
+                    self._deny(401, "unauthorized")
+                    return None
+                sid = self.headers.get(SESSION_HEADER)
+                if sid:
+                    bound = owner.session_participant(sid)
+                    if bound is None:
+                        self._deny(404, "unknown_session")
+                        return None
+                    if bound != name:
+                        self._deny(403, "session_participant_mismatch")
+                        return None
+                return name
+
+            def _read_body(self) -> bytes | None:
+                raw_len = self.headers.get("Content-Length")
+                try:
+                    length = int(raw_len or 0)
+                except ValueError:
+                    self._deny(400, "invalid_content_length")
+                    return None
+                if length < 0 or length > MAX_BODY_BYTES:
+                    self.close_connection = True
+                    self._deny(413, "body_too_large")
+                    return None
+                return self.rfile.read(length) if length else b""
+
+            def do_GET(self) -> None:
+                if not self._guard_network():
+                    return
+                path = urlparse(self.path).path
+                if path != MCP_PATH:
+                    self._deny(404, "not_found")
+                    return
+                if self._participant() is None:
+                    return
+                self.send_response(405)
+                self.send_header("Allow", "POST, DELETE")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+
+            def do_DELETE(self) -> None:
+                if not self._guard_network():
+                    return
+                if urlparse(self.path).path != MCP_PATH:
+                    self._deny(404, "not_found")
+                    return
+                if self._participant() is None:
+                    return
+                owner.drop_session(self.headers.get(SESSION_HEADER))
+                self.send_response(200)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+
+            def do_POST(self) -> None:
+                if not self._guard_network():
+                    return
+                if urlparse(self.path).path != MCP_PATH:
+                    self._deny(404, "not_found")
+                    return
+                participant = self._participant()
+                if participant is None:
+                    return
+                version = (self.headers.get(PROTOCOL_HEADER) or "").strip()
+                if version and version not in PROTOCOL_VERSIONS:
+                    self._deny(400, "unsupported_protocol_version")
+                    return
+                raw = self._read_body()
+                if raw is None:
+                    return
+                try:
+                    payload = json.loads(raw.decode("utf-8") or "null")
+                except (ValueError, UnicodeDecodeError):
+                    self._json_rpc(400, {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "Parse error"}})
+                    return
+                session_id = self.headers.get(SESSION_HEADER)
+                issued = None
+                try:
+                    reply, issued = self._dispatch(participant, payload, session_id)
+                except ToolError:
+                    self._json_rpc(500, {"jsonrpc": "2.0", "id": None, "error": {"code": -32603, "message": "Internal error"}})
+                    return
+                except Exception:  # noqa: BLE001 - never crash the host; never echo internals
+                    self._json_rpc(500, {"jsonrpc": "2.0", "id": None, "error": {"code": -32603, "message": "Internal error"}})
+                    return
+                if reply is None:
+                    self.send_response(202)
+                    if issued:
+                        self.send_header(SESSION_HEADER, issued)
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
+                self._json_rpc(200, reply, session_id=issued)
+
+            def _dispatch(self, participant: str, payload: Any, session_id: str | None) -> tuple[Any, str | None]:
+                server, lock = owner.handler_for(participant)
+                issued = None
+                if isinstance(payload, list):
+                    replies = []
+                    for item in payload[:20]:
+                        one, new_sid = self._dispatch_one(server, lock, participant, item, session_id)
+                        if new_sid:
+                            issued = new_sid
+                            session_id = new_sid
+                        if one is not None:
+                            replies.append(one)
+                    return (replies or None), issued
+                return self._dispatch_one(server, lock, participant, payload, session_id)
+
+            def _dispatch_one(
+                self,
+                server: LocalMCP,
+                lock: threading.Lock,
+                participant: str,
+                payload: Any,
+                session_id: str | None,
+            ) -> tuple[Any, str | None]:
+                issued = None
+                method = payload.get("method") if isinstance(payload, dict) else None
+                if method == "initialize" and not session_id:
+                    issued = owner.new_session(participant)
+                with lock:
+                    try:
+                        reply = server.handle(payload)
+                    except Exception:  # noqa: BLE001 - never crash the host; never echo internals
+                        mid = payload.get("id") if isinstance(payload, dict) else None
+                        reply = {"jsonrpc": "2.0", "id": mid, "error": {"code": -32603, "message": "Internal error"}}
+                return reply, issued
+
+            def _json_rpc(self, status: int, payload: Any, session_id: str | None = None) -> None:
+                body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+                self.send_response(status)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.send_header("Cache-Control", "no-store")
+                if session_id:
+                    self.send_header(SESSION_HEADER, session_id)
+                self.end_headers()
+                self.wfile.write(body)
+
+        return Handler
+
+
+def serve_in_thread(**kwargs: Any) -> tuple[MCPHttpServer, threading.Thread]:
+    server = MCPHttpServer(**kwargs)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    return server, thread

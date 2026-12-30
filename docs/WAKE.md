@@ -92,8 +92,9 @@ servers. The official Gemini Apps help describes custom connectors as an MCP
 server URL, and only for the Gemini web and mobile apps. Antigravity documents
 stdio servers in `~/.gemini/config/mcp_config.json`, but that documentation is
 for Antigravity, not Gemini.app. First-run therefore leaves Gemini.app on
-manual steps. The local mailbox server in this repo is stdio only
-(`firefly-nexus mcp`). There is no local HTTP MCP transport for that mailbox.
+manual steps. The default local mailbox server is stdio (`firefly-nexus mcp`).
+Clients that only accept an MCP URL can use the opt-in loopback transport
+`firefly-nexus mcp-http` (see [LOCAL_HTTP_MCP.md](LOCAL_HTTP_MCP.md)).
 
 These items stay **unverified** until someone runs them against the real client:
 
