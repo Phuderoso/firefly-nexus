@@ -1,0 +1,196 @@
+name: Native installers
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build Windows executable with embedded Python
+        shell: bash
+        run: |
+          python -m pip install -U pip pyinstaller
+          python -m pip install .
+          python packaging/native/windows_import_lock.py
+          pyinstaller --noconfirm --clean --onefile --name FireflyNexus packaging/native/entry.py
+          mkdir -p dist/out
+          cp dist/FireflyNexus.exe dist/out/FireflyNexus-windows-x64.exe
+      - name: Smoke-test Windows build
+        shell: bash
+        run: python packaging/native/smoke.py dist/out/FireflyNexus-windows-x64.exe
+      - name: Checksum
+        shell: bash
+        run: |
+          cd dist/out
+          sha256sum FireflyNexus-windows-x64.exe > SHA256SUMS-windows.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firefly-nexus-windows
+          path: dist/out/
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build macOS app and dmg with embedded Python
+        run: |
+          python -m pip install -U pip pyinstaller
+          python -m pip install .
+          pyinstaller --noconfirm --clean --windowed --name "Firefly Nexus" packaging/native/entry.py
+          mkdir -p dist/out dist/dmg
+          cp -R "dist/Firefly Nexus.app" dist/dmg/
+          hdiutil create -volname "Firefly Nexus" -srcfolder dist/dmg -ov -format UDZO dist/out/FireflyNexus-macos-arm64.dmg
+          ditto -c -k --keepParent "dist/Firefly Nexus.app" dist/out/FireflyNexus-macos-arm64.app.zip
+      - name: Run wake tests on macOS
+        run: |
+          python -m pip install pytest
+          python -m pytest -q tests/test_wake_acceptance.py tests/test_wake_mac_regressions.py tests/test_wake_mac_round2.py tests/test_wake_round_trip.py tests/test_first_run.py tests/test_config_restore.py tests/test_wake_mac_round3.py tests/test_wake_final.py tests/test_wake_review_final.py
+      - name: Smoke-test macOS build
+        run: |
+          python packaging/native/smoke.py "dist/Firefly Nexus.app/Contents/MacOS/Firefly Nexus"
+      - name: Smoke-test the copied macOS service binary
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          from firefly_nexus.wake.launch import install_stable_copy
+          home = Path("dist/stable-home")
+          copied = install_stable_copy(Path("dist/Firefly Nexus.app/Contents/MacOS/Firefly Nexus"), home)
+          bundle = home / ".firefly-nexus" / "bin" / "Firefly Nexus.app"
+          extras = [path for path in bundle.rglob("*") if path.is_file() and path.name != "Firefly Nexus"]
+          if not extras:
+              raise SystemExit("stable copy is missing bundle files")
+          print(copied)
+          PY
+          python packaging/native/smoke.py "dist/stable-home/.firefly-nexus/bin/Firefly Nexus.app/Contents/MacOS/Firefly Nexus"
+      - name: Checksum
+        run: |
+          cd dist/out
+          shasum -a 256 FireflyNexus-macos-arm64.dmg FireflyNexus-macos-arm64.app.zip > SHA256SUMS-macos.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firefly-nexus-macos
+          path: dist/out/
+
+  linux:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build Linux AppImage with embedded Python
+        run: |
+          python -m pip install -U pip pyinstaller
+          python -m pip install .
+          pyinstaller --noconfirm --clean --onefile --name firefly-nexus packaging/native/entry.py
+          mkdir -p dist/AppDir/usr/bin dist/out
+          cp dist/firefly-nexus dist/AppDir/usr/bin/firefly-nexus
+          cat > dist/AppDir/AppRun << 'EOF'
+          #!/bin/sh
+          HERE="$(dirname "$(readlink -f "$0")")"
+          exec "$HERE/usr/bin/firefly-nexus" "$@"
+          EOF
+          chmod +x dist/AppDir/AppRun dist/AppDir/usr/bin/firefly-nexus
+          cat > dist/AppDir/firefly-nexus.desktop << 'EOF'
+          [Desktop Entry]
+          Type=Application
+          Name=Firefly Nexus
+          Exec=firefly-nexus
+          Icon=firefly-nexus
+          Categories=Network;
+          Terminal=false
+          EOF
+          cp assets/banner.png dist/AppDir/firefly-nexus.png
+          wget -q https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage -O /tmp/appimagetool
+          echo "ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0  /tmp/appimagetool" | sha256sum -c -
+          chmod +x /tmp/appimagetool
+          ARCH=x86_64 /tmp/appimagetool --appimage-extract-and-run dist/AppDir dist/out/FireflyNexus-linux-x86_64.AppImage
+      - name: Record required glibc
+        run: |
+          chmod +x dist/firefly-nexus
+          python - << 'PY'
+          import os, re, subprocess, time
+          from pathlib import Path
+          proc = subprocess.Popen(
+              ["dist/firefly-nexus", "wake", "serve", "--participant", "glibc-probe", "--home", "/tmp/glibc-probe-home"],
+              stdout=subprocess.DEVNULL,
+              stderr=subprocess.DEVNULL,
+          )
+          try:
+              extracted = []
+              for _ in range(20):
+                  extracted = list(Path("/tmp").glob("_MEI*"))
+                  if extracted:
+                      break
+                  time.sleep(0.25)
+              files = [Path("dist/firefly-nexus")]
+              for root in extracted:
+                  for dirpath, _, names in os.walk(root):
+                      files.extend(Path(dirpath) / name for name in names)
+              best = (0, 0)
+              for path in files:
+                  try:
+                      if path.read_bytes()[:4] != b"\x7fELF":
+                          continue
+                  except OSError:
+                      continue
+                  text = subprocess.check_output(["objdump", "-T", str(path)], text=True, stderr=subprocess.STDOUT)
+                  versions = [tuple(int(part) for part in match.split(".")) for match in re.findall(r"GLIBC_([0-9.]+)", text)]
+                  if versions:
+                      best = max(best, max(versions))
+              if best == (0, 0):
+                  raise SystemExit("no GLIBC symbols found")
+              print(f"max glibc {best[0]}.{best[1]}")
+              Path("dist/out/GLIBC_MIN.txt").write_text(f"{best[0]}.{best[1]}\n", encoding="utf-8")
+              if best > (2, 35):
+                  raise SystemExit(f"glibc {best[0]}.{best[1]} is newer than 2.35")
+          finally:
+              proc.terminate()
+              proc.wait(timeout=10)
+          PY
+      - name: Smoke-test Linux build
+        run: |
+          chmod +x dist/out/FireflyNexus-linux-x86_64.AppImage dist/firefly-nexus
+          python packaging/native/smoke.py dist/firefly-nexus
+          python packaging/native/smoke.py dist/out/FireflyNexus-linux-x86_64.AppImage
+      - name: Checksum
+        run: |
+          cd dist/out
+          sha256sum FireflyNexus-linux-x86_64.AppImage > SHA256SUMS-linux.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firefly-nexus-linux
+          path: dist/out/
+
+  attach-release:
+    if: github.event_name == 'release'
+    needs: [windows, macos, linux]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Attach installers and checksums to the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          find artifacts -type f -print
+          gh release upload "${{ github.event.release.tag_name }}" artifacts/*/* --clobber

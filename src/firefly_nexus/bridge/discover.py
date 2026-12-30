@@ -536,6 +536,129 @@ def _line_indent(t: str, i: int) -> str:
     return t[ls:k]
 
 
+def jsonc_remove(raw: str, path: list[str]) -> str | None:
+    """Remove one object member, keeping comments and the rest of the document."""
+    try:
+        start = _skip_ws(raw, 0)
+        if raw[start] != "{":
+            return None
+        obj = start
+        depth = 0
+        while True:
+            _end, members = _parse_object(raw, obj)
+            key = path[depth]
+            hit = [m for m in members if m[0] == key]
+            if not hit:
+                return None
+            if depth < len(path) - 1:
+                if raw[hit[-1][2]] != "{":
+                    return None
+                obj = hit[-1][2]
+                depth += 1
+                continue
+            _key, ks, _vs, ve = hit[-1]
+            left = ks
+            while left > obj and raw[left - 1] in " \t":
+                left -= 1
+            right = ve
+            after = _skip_ws(raw, right)
+            if after < len(raw) and raw[after] == ",":
+                right = after + 1
+            elif left > obj and raw[left - 1] == ",":
+                left -= 1
+            return raw[:left] + raw[right:]
+    except (ValueError, IndexError, KeyError):
+        return None
+
+
+def toml_remove_nexus_block(raw: str) -> str | None:
+    """Drop only the Nexus tables that discover appended, keeping later user tables."""
+    marker = "# added by firefly-nexus discover --apply"
+    if marker not in raw:
+        return None
+    kept: list[str] = []
+    skipping = False
+    found = False
+    for line in raw.splitlines(keepends=True):
+        stripped = line.strip()
+        if stripped == marker:
+            skipping = True
+            found = True
+            continue
+        if skipping:
+            if stripped.startswith("[") and not (
+                stripped == "[mcp_servers.nexus]" or stripped.startswith("[mcp_servers.nexus.")
+            ):
+                skipping = False
+                kept.append(line)
+            continue
+        kept.append(line)
+    if not found:
+        return None
+    text = "".join(kept)
+    return text.rstrip() + ("\n" if text.strip() else "")
+
+
+def undo_setup_entry(path: Path, item: dict[str, Any]) -> str:
+    """Remove only the Nexus entry setup wrote, if the user has not edited that entry."""
+    if item.get("changed") is False:
+        return "left_preexisting"
+    if path.is_symlink() or not path.is_file():
+        return "missing"
+    mode = stat.S_IMODE(path.stat().st_mode)
+    raw = path.read_bytes().decode("utf-8")
+    fmt = str(item.get("fmt") or "json")
+    section = [str(part) for part in (item.get("section") or [])]
+    written = item.get("written")
+    if fmt == "toml":
+        try:
+            data = tomllib.loads(raw)
+        except tomllib.TOMLDecodeError:
+            return "left_unreadable"
+        current = ((data.get("mcp_servers") or {}).get(ENTRY_NAME))
+        if current != written:
+            return "left_edited_entry"
+        removed = toml_remove_nexus_block(raw)
+        if removed is None:
+            return "left_missing_entry"
+        try:
+            leftover = tomllib.loads(removed or "")
+        except tomllib.TOMLDecodeError:
+            return "left_unreadable"
+        if (leftover.get("mcp_servers") or {}).get(ENTRY_NAME) is not None:
+            return "left_unreadable"
+        new_text = removed
+    else:
+        try:
+            data, jsonc = load_config_text(raw)
+        except ValueError:
+            return "left_unreadable"
+        node = _section_node(data, section) if section else None
+        current = node.get(ENTRY_NAME) if isinstance(node, dict) else None
+        if current != written:
+            return "left_edited_entry"
+        new_text = jsonc_remove(raw, section + [ENTRY_NAME]) if jsonc or "//" in raw or "/*" in raw else None
+        if new_text is None:
+            if isinstance(node, dict):
+                node.pop(ENTRY_NAME, None)
+            new_text = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
+        else:
+            try:
+                load_config_text(new_text)
+            except ValueError:
+                return "left_unreadable"
+    if item.get("created"):
+        try:
+            leftover, _ = load_config_text(new_text) if fmt != "toml" else (tomllib.loads(new_text or ""), False)
+        except ValueError:
+            leftover = None
+        if leftover in ({}, {"mcpServers": {}}, {"mcp_servers": {}}):
+            path.unlink()
+            return "removed_created_file"
+    _atomic_write(path, new_text, mode)
+    return "removed_entry"
+
+
 def jsonc_insert(raw: str, path: list[str], value: Any, expected: Any) -> str | None:
     """Insert path=value into a JSONC document as text, keeping comments and layout.
 
@@ -596,7 +719,7 @@ def jsonc_insert(raw: str, path: list[str], value: Any, expected: Any) -> str | 
 
 def apply(home: str | Path | None = None, *, yes: bool = False, mailbox_url: str | None = None,
           command: list[str] | None = None, only: str | None = None,
-          agent: str | None = None) -> dict[str, Any]:
+          agent: str | None = None, extra_env: dict[str, str] | None = None) -> dict[str, Any]:
     only = _check_only(only)
     if agent is not None:
         agent = _check_agent(agent)
@@ -633,7 +756,7 @@ def apply(home: str | Path | None = None, *, yes: bool = False, mailbox_url: str
             continue
         raw = p.read_bytes().decode("utf-8")  # no newline translation: backup is byte for byte
         h = next(x for x in HOSTS if x["host"] == r["host"])
-        env = {**entry.get("env", {}), "FIREFLY_NEXUS_AGENT": agent or r["host"]}
+        env = {**entry.get("env", {}), "FIREFLY_NEXUS_AGENT": agent or r["host"], **(extra_env or {})}
         if h["fmt"] == "toml":
             try:
                 new_text = toml_with_entry(raw, cmd, env)

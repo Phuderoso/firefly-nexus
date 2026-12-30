@@ -32,6 +32,7 @@ import tempfile
 import time
 from pathlib import Path
 
+from firefly_nexus.bridge.filelock import LOCK_EX, LOCK_UN, flock
 from firefly_nexus.bridge.presence import (
     ABSENT,
     BUSY,
@@ -140,11 +141,7 @@ def _atomic_write(dest: Path, data: bytes, *, mode: int = _JSON_MODE) -> Path:
 def _flock_impl(fd: int, acquire: bool) -> bool:
     """Exclusive lock on ``fd``. False = not held (missing fcntl, or the OS refused)."""
     try:
-        import fcntl
-    except ImportError:
-        return False
-    try:
-        fcntl.flock(fd, fcntl.LOCK_EX if acquire else fcntl.LOCK_UN)
+        flock(fd, LOCK_EX if acquire else LOCK_UN)
         return True
     except OSError:
         return False

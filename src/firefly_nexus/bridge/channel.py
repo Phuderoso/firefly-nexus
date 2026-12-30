@@ -21,7 +21,6 @@ while enforcing all local safety gates:
 from __future__ import annotations
 
 import errno
-import fcntl
 import json
 import os
 import select
@@ -46,6 +45,7 @@ from firefly_nexus.bridge.config import (
     parse_toml_text,
 )
 from firefly_nexus.bridge.envelope import load_key, sign_text
+from firefly_nexus.bridge.filelock import LOCK_EX, flock
 from firefly_nexus.bridge.messages import new_message_id, validate_session_id
 from firefly_nexus.bridge.privacy import redact_text, render_content, safe, validate_body
 from firefly_nexus.bridge.wake_envelope import (
@@ -288,7 +288,7 @@ class ChannelLedger:
     def claim(self, message_id: str, payload: dict) -> tuple[bool, dict, dict]:
         self.lock_path.touch(exist_ok=True)
         with self.lock_path.open("a+", encoding="utf-8") as lf:
-            fcntl.flock(lf.fileno(), fcntl.LOCK_EX)
+            flock(lf.fileno(), LOCK_EX)
             data = self._read()
             if message_id in data:
                 return False, data[message_id], data
@@ -309,7 +309,7 @@ class ChannelLedger:
     def update(self, message_id: str, **fields) -> dict:
         self.lock_path.touch(exist_ok=True)
         with self.lock_path.open("a+", encoding="utf-8") as lf:
-            fcntl.flock(lf.fileno(), fcntl.LOCK_EX)
+            flock(lf.fileno(), LOCK_EX)
             data = self._read()
             if message_id in data and isinstance(data[message_id], dict):
                 data[message_id].update(fields)

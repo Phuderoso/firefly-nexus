@@ -298,6 +298,9 @@ def send_public(
             "recipient": sent.get("to"),
             "to": sent.get("to"),
             "wake_mode": sent.get("wake_mode") or "passive",
+            "wake": sent.get("wake") or sent.get("wake_mode") or "passive",
+            "warning": sent.get("warning"),
+            "reason": sent.get("reason"),
             "duplicate": bool(sent.get("duplicate")),
         },
         sender=agent,
@@ -448,6 +451,8 @@ def render_send(payload: dict[str, Any]) -> str:
         + str(payload.get("recipient"))
         + " wake_mode="
         + str(payload.get("wake_mode"))
+        + " wake="
+        + str(payload.get("wake") or payload.get("wake_mode") or "passive")
         + " check_reply_cmd="
         + str(payload.get("check_reply_cmd") or "")
     )
