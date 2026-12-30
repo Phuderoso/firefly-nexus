@@ -1,0 +1,133 @@
+name: Native installers
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build Windows executable with embedded Python
+        shell: bash
+        run: |
+          python -m pip install -U pip pyinstaller
+          python -m pip install .
+          pyinstaller --noconfirm --clean --onefile --name FireflyNexus packaging/native/entry.py
+          mkdir -p dist/out
+          cp dist/FireflyNexus.exe dist/out/FireflyNexus-windows-x64.exe
+      - name: Smoke-test Windows build
+        shell: bash
+        run: python packaging/native/smoke.py dist/out/FireflyNexus-windows-x64.exe
+      - name: Checksum
+        shell: bash
+        run: |
+          cd dist/out
+          sha256sum FireflyNexus-windows-x64.exe > SHA256SUMS-windows.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firefly-nexus-windows
+          path: dist/out/
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build macOS app and dmg with embedded Python
+        run: |
+          python -m pip install -U pip pyinstaller
+          python -m pip install .
+          pyinstaller --noconfirm --clean --windowed --name "Firefly Nexus" packaging/native/entry.py
+          mkdir -p dist/out dist/dmg
+          cp -R "dist/Firefly Nexus.app" dist/dmg/
+          hdiutil create -volname "Firefly Nexus" -srcfolder dist/dmg -ov -format UDZO dist/out/FireflyNexus-macos.dmg
+          ditto -c -k --keepParent "dist/Firefly Nexus.app" dist/out/FireflyNexus-macos.app.zip
+      - name: Smoke-test macOS build
+        run: |
+          python packaging/native/smoke.py "dist/Firefly Nexus.app/Contents/MacOS/Firefly Nexus"
+      - name: Checksum
+        run: |
+          cd dist/out
+          shasum -a 256 FireflyNexus-macos.dmg FireflyNexus-macos.app.zip > SHA256SUMS-macos.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firefly-nexus-macos
+          path: dist/out/
+
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build Linux AppImage with embedded Python
+        run: |
+          python -m pip install -U pip pyinstaller
+          python -m pip install .
+          pyinstaller --noconfirm --clean --onefile --name firefly-nexus packaging/native/entry.py
+          mkdir -p dist/AppDir/usr/bin dist/out
+          cp dist/firefly-nexus dist/AppDir/usr/bin/firefly-nexus
+          cat > dist/AppDir/AppRun << 'EOF'
+          #!/bin/sh
+          HERE="$(dirname "$(readlink -f "$0")")"
+          exec "$HERE/usr/bin/firefly-nexus" "$@"
+          EOF
+          chmod +x dist/AppDir/AppRun dist/AppDir/usr/bin/firefly-nexus
+          cat > dist/AppDir/firefly-nexus.desktop << 'EOF'
+          [Desktop Entry]
+          Type=Application
+          Name=Firefly Nexus
+          Exec=firefly-nexus
+          Icon=firefly-nexus
+          Categories=Network;
+          Terminal=true
+          EOF
+          cp assets/banner.png dist/AppDir/firefly-nexus.png
+          wget -q https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage -O /tmp/appimagetool
+          chmod +x /tmp/appimagetool
+          ARCH=x86_64 /tmp/appimagetool --appimage-extract-and-run dist/AppDir dist/out/FireflyNexus-linux-x86_64.AppImage
+      - name: Smoke-test Linux build
+        run: |
+          chmod +x dist/out/FireflyNexus-linux-x86_64.AppImage dist/firefly-nexus
+          python packaging/native/smoke.py dist/firefly-nexus
+          python packaging/native/smoke.py dist/out/FireflyNexus-linux-x86_64.AppImage
+      - name: Checksum
+        run: |
+          cd dist/out
+          sha256sum FireflyNexus-linux-x86_64.AppImage > SHA256SUMS-linux.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firefly-nexus-linux
+          path: dist/out/
+
+  attach-release:
+    if: github.event_name == 'release'
+    needs: [windows, macos, linux]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Attach installers and checksums to the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          find artifacts -type f -print
+          gh release upload "${{ github.event.release.tag_name }}" artifacts/*/* --clobber

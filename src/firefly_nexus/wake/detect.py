@@ -1,0 +1,246 @@
+"""Detect installed AI clients and choose a wake adapter. Read-only."""
+
+from __future__ import annotations
+
+import os
+import platform
+import shutil
+from pathlib import Path
+from typing import Any
+
+from firefly_nexus.bridge.discover import HOSTS, load_config_text
+from firefly_nexus.wake.adapters import expected_cli_binary, platform_cli_mode
+from firefly_nexus.wake.constants import DESKTOP_APPS, EPHEMERAL_CLIENTS, STRICT_SCHEMA_CLIENTS
+from firefly_nexus.wake.desktop import select_backend
+from firefly_nexus.wake.paths import resolve_home
+
+
+def detect_os() -> str:
+    system = platform.system().lower()
+    if system == "darwin":
+        return "macos"
+    if system == "windows":
+        return "windows"
+    return "linux"
+
+
+def _exists(path: Path) -> bool:
+    try:
+        return path.exists()
+    except OSError:
+        return False
+
+
+def _desktop_candidates(home: Path, os_name: str) -> list[dict[str, Any]]:
+    found: list[dict[str, Any]] = []
+    locations: dict[str, list[Path]] = {
+        "gemini-app": [
+            Path("/Applications/Gemini.app"),
+            home / "Applications" / "Gemini.app",
+            home / "AppData" / "Local" / "Programs" / "Gemini" / "Gemini.exe",
+        ],
+        "claude-desktop": [
+            Path("/Applications/Claude.app"),
+            home / "Applications" / "Claude.app",
+            home / "AppData" / "Local" / "Programs" / "Claude" / "Claude.exe",
+            home / ".config" / "Claude",
+        ],
+        "chatgpt-desktop": [
+            Path("/Applications/ChatGPT.app"),
+            home / "AppData" / "Local" / "Programs" / "ChatGPT" / "ChatGPT.exe",
+        ],
+        "cursor": [
+            Path("/Applications/Cursor.app"),
+            home / "AppData" / "Local" / "Programs" / "cursor" / "Cursor.exe",
+            home / ".cursor",
+        ],
+        "zed": [
+            Path("/Applications/Zed.app"),
+            home / ".config" / "zed",
+        ],
+    }
+    if os_name == "linux":
+        locations["cursor"].append(Path("/usr/bin/cursor"))
+        locations["zed"].append(Path("/usr/bin/zed"))
+    for client_id, paths in locations.items():
+        hit = next((path for path in paths if _exists(path)), None)
+        if hit is None:
+            continue
+        found.append(
+            {
+                "client_id": client_id,
+                "kind": "desktop",
+                "path": str(hit),
+                "session": "persistent",
+                "app_name": DESKTOP_APPS.get(client_id, {}).get(os_name, client_id),
+            }
+        )
+    return found
+
+
+def _cli_candidates() -> list[dict[str, Any]]:
+    found: list[dict[str, Any]] = []
+    mapping = {
+        "claude-code": "claude",
+        "gemini-cli": "gemini",
+        "codex": "codex",
+        "opencode": "opencode",
+        "cursor-agent": "cursor-agent",
+    }
+    for client_id, binary in mapping.items():
+        path = shutil.which(binary)
+        if not path:
+            continue
+        found.append(
+            {
+                "client_id": client_id,
+                "kind": "cli",
+                "path": path,
+                "binary": binary,
+                "session": "persistent",
+            }
+        )
+    return found
+
+
+def _config_clients(home: Path) -> list[dict[str, Any]]:
+    found: list[dict[str, Any]] = []
+    for host in HOSTS:
+        for rel in host.get("paths") or []:
+            path = home / rel
+            if not path.is_file():
+                continue
+            wired = False
+            readable = True
+            jsonc = False
+            bom = False
+            try:
+                raw = path.read_text(encoding="utf-8")
+                bom = raw.startswith("\ufeff")
+                if path.suffix.lower() in {".json", ".jsonc"}:
+                    data, jsonc = load_config_text(raw.lstrip("\ufeff"))
+                    text = str(data)
+                    wired = "nexus" in text or "firefly-nexus" in text
+            except (OSError, ValueError, UnicodeError):
+                readable = False
+            found.append(
+                {
+                    "client_id": host["host"],
+                    "kind": "config",
+                    "path": str(path),
+                    "wired": wired,
+                    "readable": readable,
+                    "jsonc": jsonc,
+                    "bom": bom,
+                    "session": "persistent",
+                }
+            )
+            break
+    return found
+
+
+def path_collisions() -> list[dict[str, str]]:
+    hits: list[dict[str, str]] = []
+    for name in ("nexus", "firefly-nexus"):
+        path = shutil.which(name)
+        if not path:
+            continue
+        hits.append({"name": name, "path": path})
+    return hits
+
+
+def choose_adapter(client: dict[str, Any], *, opt_in_desktop: set[str], os_name: str) -> dict[str, Any]:
+    client_id = str(client.get("client_id") or "")
+    if client_id in EPHEMERAL_CLIENTS or client.get("session") == "ephemeral":
+        return {
+            "adapter": "passive",
+            "reason": "ephemeral_web_session",
+            "warning": "Browser sessions lose their return path when the tab sleeps or closes.",
+            "verified": False,
+        }
+    if client.get("kind") == "cli":
+        mode = platform_cli_mode()
+        binary = str(client.get("binary") or expected_cli_binary(client_id))
+        unverified = binary in {"gemini", "cursor-agent", "opencode"}
+        return {
+            "adapter": "cli",
+            "cli_mode": "headless" if os_name == "windows" else ("tmux" if binary == "opencode" and mode == "tmux" else mode),
+            "cli_binary": binary,
+            "verified": False if unverified else mode == "tmux",
+            "note": "Headless flags are unverified for this client." if unverified else "",
+        }
+    if client.get("kind") == "desktop":
+        if client_id not in opt_in_desktop and client.get("app_name") not in opt_in_desktop:
+            return {
+                "adapter": "passive",
+                "reason": "desktop_opt_in_required",
+                "warning": "Desktop wake needs explicit opt-in for this app.",
+                "verified": False,
+            }
+        backend = select_backend()
+        probe = backend.probe()
+        if not probe.get("ok"):
+            return {
+                "adapter": "passive",
+                "reason": probe.get("reason") or "desktop_unavailable",
+                "warning": probe.get("warning") or probe.get("fix") or "Desktop wake is unavailable; falling back to passive.",
+                "verified": False,
+            }
+        return {
+            "adapter": "desktop-app",
+            "desktop_app": client.get("app_name"),
+            "opt_in_desktop": True,
+            "verified": False,
+        }
+    return {"adapter": "passive", "reason": "no_wake_adapter", "verified": False}
+
+
+def detect(*, home: str | Path | None = None, opt_in_desktop: list[str] | None = None) -> dict[str, Any]:
+    root = resolve_home(home)
+    os_name = detect_os()
+    graphical = bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY") or os_name in {"macos", "windows"})
+    clients = _desktop_candidates(root, os_name) + _cli_candidates() + _config_clients(root)
+    # Deduplicate by client_id, preferring desktop/cli over config-only rows.
+    ranked = {"desktop": 0, "cli": 1, "config": 2}
+    by_id: dict[str, dict[str, Any]] = {}
+    for client in clients:
+        current = by_id.get(client["client_id"])
+        if current is None or ranked.get(client["kind"], 9) < ranked.get(current["kind"], 9):
+            merged = dict(client)
+            if current:
+                for key in ("wired", "readable", "jsonc", "bom"):
+                    if key in current:
+                        merged[key] = current[key]
+            by_id[client["client_id"]] = merged
+        elif current is not None:
+            for key in ("wired", "readable", "jsonc", "bom"):
+                if key in client:
+                    current[key] = client[key]
+    opted = {item.strip() for item in (opt_in_desktop or []) if item and item.strip()}
+    chosen = []
+    for client in by_id.values():
+        plan = choose_adapter(client, opt_in_desktop=opted, os_name=os_name)
+        row = dict(client)
+        row.update(plan)
+        row["strict_schema"] = client["client_id"] in STRICT_SCHEMA_CLIENTS
+        chosen.append(row)
+    chosen.sort(key=lambda item: item["client_id"])
+    return {
+        "ok": True,
+        "os": os_name,
+        "graphical_session": graphical,
+        "clients": chosen,
+        "path_collisions": path_collisions(),
+        "schema_notes": [
+            "OpenAI and Gemini clients need explicit JSON Schema types and may reject loose anyOf/oneOf.",
+            "Several clients need a restart before they reload the MCP tool catalog.",
+        ],
+        "unverified": [
+            "gemini CLI headless -p",
+            "ChatGPT desktop wake",
+            "Cursor / Zed desktop composer labels",
+            "Windows UI Automation wake",
+            "Linux AT-SPI wake",
+            "macOS Accessibility wake",
+        ],
+    }

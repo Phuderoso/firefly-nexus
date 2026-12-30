@@ -64,7 +64,14 @@ firefly-nexus discover             # read-only scan of AI host configs (Cursor, 
 firefly-nexus discover --apply --yes
 firefly-nexus mcp                  # local MCP server over stdio (connector name: nexus)
 firefly-nexus bridge doctor --local-mcp   # end-to-end self-test of the local MCP server
+firefly-nexus wake detect --json   # installed clients and the adapter each one would use
+firefly-nexus wake setup --json --yes
 ```
+
+Wake setup is not successful just because health or `tools/list` answered. It
+sends a signed ping, the adapter wakes the client, and the same participant must
+reply through Nexus with the ping nonce. Details: [docs/WAKE.md](docs/WAKE.md).
+Native installers for people who do not use pipx: [docs/NATIVE_INSTALLERS.md](docs/NATIVE_INSTALLERS.md).
 
 discover and mcp are shortcuts for the bridge service. doctor runs the hub health
 check; with bridge flags (--local-mcp, --config PATH) it still runs the bridge doctor, and

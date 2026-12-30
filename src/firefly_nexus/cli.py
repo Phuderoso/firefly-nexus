@@ -28,7 +28,7 @@ INSTALL_HINT = "pipx install firefly-nexus   (or: uv tool install firefly-nexus;
 # Shortcuts for the primary built-in service: firefly-nexus <cmd> == firefly-nexus bridge <cmd>.
 # doctor stays a bridge shortcut when given bridge flags (e.g. --local-mcp, --config PATH).
 BRIDGE_SHORTCUTS = ("discover", "doctor", "mcp")
-HUB_COMMANDS = ("services", "doctor", "recover", "autostart")
+HUB_COMMANDS = ("services", "doctor", "recover", "autostart", "wake")
 DOCTOR_HUB_FLAGS = ("--json", "--check-url", "--timeout", "--state-dir", "--port", "-h", "--help")
 
 EXIT_OK = 0
@@ -50,6 +50,8 @@ def _usage(services: dict[str, registry.Service]) -> str:
         "                        find stale locks / corrupt JSON (dry-run; --apply fixes safely)",
         "  autostart [status|render] [--platform macos|linux|windows] [--output FILE] [--apply]",
         "                        reboot-survival templates (launchd, systemd --user, Task Scheduler)",
+        "  wake detect|setup|doctor|status|restore|serve [--json]",
+        "                        wake adapters for AI clients (JSON output for Connect)",
         "  send|who|inbox|serve|...  engine commands, e.g. firefly-nexus send <name> <message>",
         "  <service> [args...]   run an installed service, e.g. firefly-nexus bridge doctor",
         "  discover|mcp          shortcuts for the bridge service (doctor too, with bridge flags)",
@@ -707,6 +709,10 @@ def _main(args: list[str]) -> int:
         return _recover_cmd(rest)
     if head == "autostart":
         return _autostart_cmd(rest)
+    if head == "wake":
+        from firefly_nexus.wake.cli import main as wake_main
+
+        return wake_main(rest)
     if head == "doctor" and not _doctor_is_bridge(rest):
         return _doctor_cmd(rest)
     services = registry.discover()

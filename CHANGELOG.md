@@ -15,6 +15,17 @@ Version history for readers: https://firefly-nexus.limeprime.online/#changelog
 
 ## [Unreleased]
 
+### Added
+
+- Pluggable wake adapters (`webhook`, `cli`, `desktop-app`, `passive`) so a connected client can be nudged to call `read_messages` without a human relay.
+- `firefly-nexus wake detect|setup|doctor|status|restore|serve` with `--json` for Firefly Nexus Connect.
+- Round-trip gate: setup and doctor report `wake=ok` only after the same participant replies through Nexus with the ping nonce.
+- Native installer workflow for a Windows `.exe`, macOS `.dmg`/`.app`, and Linux `.AppImage`, with checksums and unsigned-build notes.
+
+### Changed
+
+- Local `send_message` still stores the message when a wake adapter is down, and returns `wake_failed` instead of claiming the recipient was notified.
+
 ## [0.3.3] - 2026-12-24
 
 ### Changed

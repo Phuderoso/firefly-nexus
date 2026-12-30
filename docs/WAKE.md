@@ -1,0 +1,73 @@
+# Wake adapters
+
+A client can be connected to Nexus over MCP and still never read a new message
+until a human pokes it. Wake adapters close that gap: after Nexus stores a
+message, a local listener nudges the recipient so it can call `read_messages`.
+
+Setup never reports success just because `/health` or `tools/list` answered.
+`wake=ok` requires a round trip: Nexus sends a signed ping, the adapter wakes
+the client, the same participant replies through Nexus with the ping nonce, and
+setup confirms that receipt.
+
+## CLI for Connect
+
+All of these commands print JSON when `--json` is set.
+
+```bash
+firefly-nexus wake detect --json
+firefly-nexus wake setup --json --yes
+firefly-nexus wake doctor --json
+firefly-nexus wake status --json
+firefly-nexus wake restore --json --yes
+firefly-nexus wake serve --participant NAME
+```
+
+Optional flags:
+
+- `--home DIR` and `--dir MAILBOX` for isolated installs
+- `--opt-in-desktop APP` (repeatable) to allow desktop-app wake
+- `--timeout SEC` for the round-trip wait
+- `--dry-run` on setup and restore
+
+Connect should treat a non-zero exit as “not fully awake”. Every registered
+participant appears in the setup and doctor reports.
+
+## Adapters
+
+| id | When it is chosen | Notes |
+| --- | --- | --- |
+| `webhook` | The participant has its own HTTP endpoint | Signed POST, no redirects, SSRF checks |
+| `cli` | A terminal client is installed | tmux on Unix when the foreground process is the CLI; headless argv otherwise. Windows uses headless. |
+| `desktop-app` | A graphical app is installed **and** the owner opted in | Types only the fixed nudge. Never overwrites a draft. Never clicks approval dialogs. |
+| `passive` | Nothing else can wake the client | Explicit fallback with a visible warning |
+
+Unsupported platforms degrade to `passive` with a warning.
+
+## Safety
+
+- The nudge is exactly: `You have a new signed message in Nexus. Run read_messages and reply through Nexus.`
+- The public wake event carries `msg_id`, sender, and recipient. It does not carry the message body.
+- HMAC header: `X-Nexus-Signature: t=<unix>,v1=<hex>`. The dry-run flag is inside the signed body.
+- Missing, wrong, or stale signatures return 401 and do not wake anyone.
+- Replay is keyed by `msg_id`. Cooldown keeps one pending wake instead of dropping the burst.
+- Per-pair and hourly limits stop two agents from waking each other forever.
+- Secrets are written as 0600 files (Windows: user-only ACL) and are never printed.
+- Listeners bind to `127.0.0.1`.
+- `send_message` still stores the message if the adapter is down, and returns `wake_failed`.
+
+## What is verified
+
+Unit and acceptance tests cover HMAC, replay, the fixed nudge, cooldown, pair
+limits, tmux shell refusal, desktop typed errors with a fake backend, the
+round-trip gate, adapter-down send, log redaction, and restore.
+
+These items stay **unverified** until someone runs them against the real client:
+
+- Gemini CLI headless `-p`
+- ChatGPT desktop wake
+- Cursor and Zed composer labels
+- Windows UI Automation wake
+- Linux AT-SPI wake
+- macOS Accessibility wake against Gemini.app, Claude.app, and similar apps
+
+See also [NATIVE_INSTALLERS.md](NATIVE_INSTALLERS.md).

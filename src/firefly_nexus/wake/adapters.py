@@ -1,0 +1,277 @@
+"""Wake adapter implementations: webhook, CLI, desktop-app, and passive."""
+
+from __future__ import annotations
+
+import json
+import os
+import platform
+import shutil
+import subprocess
+import urllib.error
+import urllib.request
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlparse
+
+from firefly_nexus.bridge.webhook import WebhookUrlError, validate_webhook_url
+from firefly_nexus.wake.constants import (
+    CLI_BINARIES,
+    FIXED_NUDGE,
+    FORBIDDEN_CLI_FLAGS,
+    HEADLESS_ARGV,
+    SHELL_COMMANDS,
+)
+from firefly_nexus.wake.desktop import select_backend
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: ANN001
+        return None
+
+
+def _opener() -> urllib.request.OpenerDirector:
+    return urllib.request.build_opener(NoRedirect)
+
+
+class WakeAdapter:
+    adapter_id = "passive"
+
+    def __init__(self, participant: dict[str, Any], *, home: Path | None = None) -> None:
+        self.participant = participant
+        self.home = home
+
+    def probe(self) -> dict[str, Any]:
+        return {"ok": True, "adapter": self.adapter_id}
+
+    def wake(self, event: dict[str, Any]) -> dict[str, Any]:
+        return {"status": "skipped_passive"}
+
+    def health(self) -> dict[str, Any]:
+        probe = self.probe()
+        return {"ok": bool(probe.get("ok")), "adapter": self.adapter_id, **probe}
+
+
+class PassiveAdapter(WakeAdapter):
+    adapter_id = "passive"
+
+    def probe(self) -> dict[str, Any]:
+        return {
+            "ok": True,
+            "adapter": self.adapter_id,
+            "warning": (
+                f"{self.participant.get('name') or 'participant'} does not wake on its own; "
+                "messages wait until someone opens the client."
+            ),
+        }
+
+    def wake(self, event: dict[str, Any]) -> dict[str, Any]:
+        return {"status": "queued_passive", "warning": self.probe()["warning"]}
+
+
+class WebhookAdapter(WakeAdapter):
+    adapter_id = "webhook"
+
+    def probe(self) -> dict[str, Any]:
+        url = str(self.participant.get("target_url") or "")
+        try:
+            validate_webhook_url(url, allow_loopback=_is_loopback(url))
+        except WebhookUrlError as exc:
+            return {"ok": False, "adapter": self.adapter_id, "reason": str(exc)}
+        return {"ok": True, "adapter": self.adapter_id, "url_host": urlparse(url).hostname}
+
+    def wake(self, event: dict[str, Any]) -> dict[str, Any]:
+        url = str(self.participant.get("target_url") or "")
+        try:
+            validate_webhook_url(url, allow_loopback=_is_loopback(url))
+        except WebhookUrlError as exc:
+            return {"status": "wake_failed", "reason": str(exc)}
+        body = json.dumps(
+            {
+                "event": event.get("event"),
+                "msg_id": event.get("msg_id"),
+                "from": event.get("from"),
+                "to": event.get("to"),
+                "created": event.get("created"),
+                "dry_run": bool(event.get("dry_run")),
+            },
+            separators=(",", ":"),
+            sort_keys=True,
+        ).encode("utf-8")
+        headers = {"Content-Type": "application/json"}
+        signature = self.participant.get("_outbound_signature")
+        if signature:
+            headers["X-Nexus-Signature"] = str(signature)
+        request = urllib.request.Request(url, data=body, headers=headers, method="POST")
+        try:
+            with _opener().open(request, timeout=8) as response:
+                code = getattr(response, "status", None) or response.getcode()
+        except urllib.error.HTTPError as exc:
+            if 300 <= exc.code < 400:
+                return {"status": "wake_failed", "reason": "redirect_blocked"}
+            return {"status": "wake_failed", "reason": f"http_{exc.code}"}
+        except Exception as exc:  # noqa: BLE001
+            return {"status": "wake_failed", "reason": type(exc).__name__}
+        if code and int(code) >= 400:
+            return {"status": "wake_failed", "reason": f"http_{code}"}
+        return {"status": "woken"}
+
+
+class CliAdapter(WakeAdapter):
+    adapter_id = "cli"
+
+    def probe(self) -> dict[str, Any]:
+        binary = str(self.participant.get("cli_binary") or "")
+        mode = str(self.participant.get("cli_mode") or "headless")
+        if os.name == "nt" and mode == "tmux":
+            mode = "headless"
+        if mode == "tmux":
+            if not shutil.which("tmux"):
+                return {"ok": False, "adapter": self.adapter_id, "reason": "tmux_missing"}
+            session = str(self.participant.get("tmux_session") or "")
+            if not session:
+                return {"ok": False, "adapter": self.adapter_id, "reason": "tmux_session_missing"}
+            return {"ok": True, "adapter": self.adapter_id, "mode": "tmux", "session": session}
+        if not binary or not shutil.which(binary):
+            return {"ok": False, "adapter": self.adapter_id, "reason": "cli_missing", "binary": binary}
+        if binary not in HEADLESS_ARGV and not self.participant.get("headless_argv"):
+            return {
+                "ok": False,
+                "adapter": self.adapter_id,
+                "reason": "headless_unverified",
+                "warning": f"Headless wake for {binary} is unverified.",
+            }
+        return {"ok": True, "adapter": self.adapter_id, "mode": "headless", "binary": binary}
+
+    def wake(self, event: dict[str, Any]) -> dict[str, Any]:
+        mode = str(self.participant.get("cli_mode") or "headless")
+        if os.name == "nt":
+            mode = "headless"
+        if mode == "tmux":
+            return self._wake_tmux()
+        return self._wake_headless()
+
+    def _wake_tmux(self) -> dict[str, Any]:
+        session = str(self.participant.get("tmux_session") or "")
+        expected = str(self.participant.get("cli_binary") or "")
+        proc = subprocess.run(
+            ["tmux", "list-panes", "-t", session, "-F", "#{pane_current_command}"],
+            capture_output=True,
+            text=True,
+            timeout=8,
+            check=False,
+        )
+        if proc.returncode != 0:
+            return {"status": "wake_failed", "reason": "tmux_session_missing"}
+        commands = [line.strip() for line in (proc.stdout or "").splitlines() if line.strip()]
+        if not commands:
+            return {"status": "wake_failed", "reason": "tmux_session_missing"}
+        current = commands[0].lower()
+        if current in SHELL_COMMANDS or (expected and expected.lower() not in current and current not in {expected.lower(), "node"}):
+            return {"status": "tmux_not_cli", "reason": "foreground process is not the expected CLI"}
+        typed = subprocess.run(
+            ["tmux", "send-keys", "-t", session, "-l", FIXED_NUDGE],
+            capture_output=True,
+            text=True,
+            timeout=8,
+            check=False,
+        )
+        if typed.returncode != 0:
+            return {"status": "wake_failed", "reason": "tmux_send_failed"}
+        enter = subprocess.run(
+            ["tmux", "send-keys", "-t", session, "Enter"],
+            capture_output=True,
+            text=True,
+            timeout=8,
+            check=False,
+        )
+        if enter.returncode != 0:
+            return {"status": "wake_failed", "reason": "tmux_enter_failed"}
+        return {"status": "woken", "mode": "tmux"}
+
+    def _wake_headless(self) -> dict[str, Any]:
+        binary = str(self.participant.get("cli_binary") or "")
+        custom = self.participant.get("headless_argv")
+        if isinstance(custom, list) and custom and all(isinstance(item, str) for item in custom):
+            argv = list(custom) + [FIXED_NUDGE]
+        elif binary in HEADLESS_ARGV:
+            argv = list(HEADLESS_ARGV[binary]) + [FIXED_NUDGE]
+        else:
+            return {"status": "wake_failed", "reason": "headless_unverified"}
+        if any(flag in FORBIDDEN_CLI_FLAGS for flag in argv):
+            return {"status": "wake_failed", "reason": "forbidden_flag"}
+        resolved = shutil.which(argv[0])
+        if not resolved:
+            return {"status": "wake_failed", "reason": "cli_missing"}
+        argv[0] = resolved
+        try:
+            proc = subprocess.run(
+                argv,
+                capture_output=True,
+                text=True,
+                timeout=float(self.participant.get("headless_timeout") or 30),
+                check=False,
+                shell=False,
+            )
+        except subprocess.TimeoutExpired:
+            return {"status": "wake_failed", "reason": "headless_timeout"}
+        except OSError as exc:
+            return {"status": "wake_failed", "reason": type(exc).__name__}
+        if proc.returncode != 0:
+            return {"status": "wake_failed", "reason": f"headless_exit_{proc.returncode}"}
+        return {"status": "woken", "mode": "headless"}
+
+
+class DesktopAdapter(WakeAdapter):
+    adapter_id = "desktop-app"
+
+    def probe(self) -> dict[str, Any]:
+        if not self.participant.get("opt_in_desktop"):
+            return {
+                "ok": False,
+                "adapter": self.adapter_id,
+                "reason": "desktop_opt_in_required",
+                "fix": "Re-run wake setup with --opt-in-desktop for this app.",
+            }
+        backend = select_backend(self.home)
+        probe = backend.probe()
+        probe["adapter"] = self.adapter_id
+        return probe
+
+    def wake(self, event: dict[str, Any]) -> dict[str, Any]:
+        probe = self.probe()
+        if not probe.get("ok"):
+            return {"status": probe.get("reason") or "wake_failed", "fix": probe.get("fix"), "warning": probe.get("warning")}
+        app_name = str(self.participant.get("desktop_app") or "")
+        backend = select_backend(self.home)
+        result = backend.wake(app_name)
+        if result.get("nudge") and result.get("nudge") != FIXED_NUDGE:
+            return {"status": "wake_failed", "reason": "nudge_mismatch"}
+        return result
+
+
+def build_adapter(participant: dict[str, Any], *, home: Path | None = None) -> WakeAdapter:
+    adapter_id = str(participant.get("adapter") or "passive")
+    mapping = {
+        "webhook": WebhookAdapter,
+        "cli": CliAdapter,
+        "cli-tmux": CliAdapter,
+        "desktop-app": DesktopAdapter,
+        "passive": PassiveAdapter,
+    }
+    cls = mapping.get(adapter_id, PassiveAdapter)
+    return cls(participant, home=home)
+
+
+def _is_loopback(url: str) -> bool:
+    host = (urlparse(url).hostname or "").lower()
+    return host in {"127.0.0.1", "localhost", "::1"}
+
+
+def expected_cli_binary(client_id: str) -> str:
+    return CLI_BINARIES.get(client_id, client_id)
+
+
+def platform_cli_mode() -> str:
+    if os.name == "nt" or platform.system() == "Windows":
+        return "headless"
+    return "tmux" if shutil.which("tmux") else "headless"
