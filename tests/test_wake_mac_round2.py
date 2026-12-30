@@ -8,7 +8,7 @@ from pathlib import Path
 
 from firefly_nexus.bridge.local_mcp import _wake_home_from_mailbox
 from firefly_nexus.wake.adapters import CliAdapter
-from firefly_nexus.wake.desktop import macos_dialog_script
+from firefly_nexus.wake.desktop import macos_dialog_script, system_dialog_blocks
 from firefly_nexus.wake.headless import prepare_headless
 from firefly_nexus.wake.paths import record_mailbox_home
 from firefly_nexus.wake.services import loaded_job_state
@@ -43,8 +43,9 @@ def test_participant_mapping_prefers_exact_then_longest():
 
 def test_empty_untitled_system_dialog_is_ignored():
     script = macos_dialog_script("Gemini")
-    assert 'titleText is not "" or scanned > 0' in script
-    assert "AXSheet" in script
+    assert "subroleText" in script
+    assert "childRoles" in script
+    assert not system_dialog_blocks(subrole="AXSystemDialog", title="", child_roles=[], has_composer=False)
 
 
 def test_mailbox_outside_home_keeps_the_setup_home(tmp_path):
@@ -79,9 +80,10 @@ def test_headless_early_exit_is_a_failure(tmp_path, monkeypatch):
     assert stat.S_IMODE(log.stat().st_mode) == 0o600
 
 
-def test_cursor_headless_profile_allows_only_nexus_tools(tmp_path):
+def test_cursor_headless_profile_allows_only_nexus_tools(tmp_path, monkeypatch):
     home = tmp_path / "home"
     home.mkdir()
+    monkeypatch.setattr("firefly_nexus.wake.headless.approve_cursor_mcp", lambda profile: {"ok": True})
     prepared = prepare_headless("cursor-agent", home, mailbox=home / "mailbox")
     assert prepared["ok"] is True
     assert "--force" not in prepared["argv"]
@@ -91,6 +93,8 @@ def test_cursor_headless_profile_allows_only_nexus_tools(tmp_path):
     assert "Mcp(nexus:read_messages)" in cli["permissions"]["allow"]
     assert "Shell(*)" in cli["permissions"]["deny"]
     assert "Write(**)" in cli["permissions"]["deny"]
+    assert "Read(**)" in cli["permissions"]["deny"]
+    assert "Mcp(*:*)" not in cli["permissions"]["deny"]
 
 
 def test_first_run_wires_cursor_agent_and_restore_removes_backup(tmp_path, monkeypatch):

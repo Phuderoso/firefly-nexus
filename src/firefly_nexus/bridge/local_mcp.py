@@ -318,7 +318,9 @@ def default_dir() -> Path:
     env = os.environ.get("FIREFLY_NEXUS_LOCAL_DIR")
     if env:
         return Path(env).expanduser()
-    return Path.home() / ".firefly-nexus" / "local-mailbox"
+    home = os.environ.get("FIREFLY_NEXUS_HOME")
+    base = Path(home).expanduser() if home else Path.home()
+    return base / ".firefly-nexus" / "local-mailbox"
 
 
 def atomic_write(path: Path, text: str, mode: int = 0o600) -> None:

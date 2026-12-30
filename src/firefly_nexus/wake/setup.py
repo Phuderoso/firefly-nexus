@@ -16,6 +16,7 @@ from firefly_nexus.bridge.local_mcp import LocalMCP
 from firefly_nexus.wake.constants import PING_INSTRUCTION, PING_PREFIX, PROBE_AGENT
 from firefly_nexus.wake.crypto import generate_secret, secret_mode_ok, write_secret
 from firefly_nexus.wake.detect import detect
+from firefly_nexus.wake.headless import cleanup_headless
 from firefly_nexus.wake.logutil import log_paths, remove_logs
 from firefly_nexus.wake.paths import (
     mailbox_dir,
@@ -271,6 +272,7 @@ def setup_wake(
             )
 
     cfg["participants"] = planned_rows
+    cfg["mailbox"] = str(box)
     save_config(cfg, root)
     if enable_services:
         for plan in manifest.get("services") or []:
@@ -441,8 +443,18 @@ def restore_wake(*, home: str | Path | None = None, dry_run: bool = False, isola
     if manifest.get("configs") and registry.is_file() and not registry.is_symlink():
         registry.unlink()
         removed.append(str(registry))
-    leftover_secrets = []
+    cleanup_headless(root)
     folder = secrets_dir(root)
+    if folder.is_dir():
+        for secret_file in folder.glob("*.secret"):
+            if secret_file.is_file() and not secret_file.is_symlink():
+                secret_file.unlink()
+                removed.append(str(secret_file))
+        try:
+            folder.rmdir()
+        except OSError:
+            pass
+    leftover_secrets = []
     if folder.is_dir():
         leftover_secrets = [str(path) for path in folder.glob("*.secret")]
     leftover_urls = []

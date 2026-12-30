@@ -34,8 +34,8 @@ def test_macos_scripts_store_entire_contents_before_iterating():
     assert "lookup_failed" in composer
     assert "set wins to windows" in composer
     dialog = macos_dialog_script("Gemini")
-    assert "AXSystemDialog" in dialog
-    assert "hasComposer" in dialog
+    assert "subroleText" in dialog
+    assert "set ec to entire contents of w" in dialog
 
 
 def test_service_definitions_persist_homebrew_path(tmp_path):

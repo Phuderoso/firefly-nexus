@@ -26,6 +26,7 @@ from firefly_nexus.wake.desktop import select_backend
 from firefly_nexus.wake.headless import HEADLESS_CLIENTS, prepare_headless
 from firefly_nexus.wake.logutil import log_event
 from firefly_nexus.wake.paths import secret_path, wake_dir
+from firefly_nexus.wake.store import load_config
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -241,7 +242,8 @@ class CliAdapter(WakeAdapter):
         if isinstance(custom, list) and custom and all(isinstance(item, str) for item in custom):
             argv = list(custom) + [FIXED_NUDGE]
         elif binary in HEADLESS_CLIENTS and self.home is not None:
-            prepared = prepare_headless(binary, self.home)
+            mailbox = load_config(self.home).get("mailbox")
+            prepared = prepare_headless(binary, self.home, mailbox=Path(mailbox) if mailbox else None)
             if not prepared.get("ok"):
                 return {"status": "wake_failed", "reason": prepared.get("reason") or "headless_unverified"}
             argv = list(prepared["argv"])

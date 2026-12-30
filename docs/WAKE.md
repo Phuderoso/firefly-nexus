@@ -67,6 +67,9 @@ round-trip gate, adapter-down send, log redaction, and restore.
 
 These items stay **unverified** until someone runs them against the real client:
 
+- Cursor project permissions can deny `Read(**)`. `Grep` and `Glob` are not covered by that token, and a deny of `Mcp(*:*)` would also deny Nexus because deny wins over allow. The Cursor headless profile is therefore not an exclusive tool allow list.
+- Gemini admin policy denies other MCP servers at a lower priority than the Nexus allow rules. Codex uses a dedicated `CODEX_HOME` that contains only the Nexus server. OpenCode project permissions deny read, edit, and bash; other MCP servers from a global OpenCode config are not exclusively blocked. These headless profiles have not been re-run against the real CLIs in this round.
+- A dedicated `CODEX_HOME` does not contain the user's login by itself. Wake links `auth.json` from the real Codex home when that file exists.
 - Gemini CLI headless `-p`
 - ChatGPT desktop wake
 - Cursor and Zed composer labels

@@ -26,6 +26,9 @@ def test_first_run_from_empty_home_wires_cursor_and_restore_undoes_it(tmp_path, 
     data = json.loads(config.read_text(encoding="utf-8"))
     assert "nexus" in data["mcpServers"]
     assert data["mcpServers"]["nexus"]["command"]
+    env = data["mcpServers"]["nexus"].get("env") or {}
+    assert env.get("FIREFLY_NEXUS_HOME") == str(home)
+    assert env.get("FIREFLY_NEXUS_LOCAL_DIR") == str(home / ".firefly-nexus" / "local-mailbox")
     from firefly_nexus.bridge.local_mcp import LocalMCP
 
     listing = LocalMCP(str(home / ".firefly-nexus" / "local-mailbox"), "cursor").list_participants({})

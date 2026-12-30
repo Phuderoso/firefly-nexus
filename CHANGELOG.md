@@ -39,6 +39,10 @@ Version history for readers: https://firefly-nexus.limeprime.online/#changelog
 - Isolated restore unloads a launchd job only when that job belongs to the isolated home.
 - Client config restore removes only the Nexus entry setup added and keeps later edits.
 - Headless CLI wake requires explicit opt-in and does not start Gemini, Codex, or Cursor unattended runs.
+- Cursor headless wake approves only the Nexus MCP server with `cursor-agent mcp enable nexus` and checks `mcp list`.
+- Local MCP mailbox resolution honors `FIREFLY_NEXUS_HOME`, and headless profiles always set `FIREFLY_NEXUS_LOCAL_DIR`.
+- Untitled Gemini `AXSystemDialog` windows that only contain an empty hosting view are not treated as blocking dialogs.
+- Wake restore removes leftover secret files and the headless profile directory.
 - The Linux AppImage is built on Ubuntu 22.04.
 - File locks use a Windows-safe helper so native Windows can import and lock without an fcntl shim.
 

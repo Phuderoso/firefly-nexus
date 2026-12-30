@@ -111,9 +111,8 @@ def first_run_setup(
         created = _ensure_config(config_path, str(host.get("fmt") or "json"))
         try:
             extra_env = {}
-            if home is not None or root != Path.home().resolve():
+            if home is not None or directory is not None or root != Path.home().resolve():
                 extra_env["FIREFLY_NEXUS_HOME"] = str(root)
-            if directory is not None or box != (root / ".firefly-nexus" / "local-mailbox"):
                 extra_env["FIREFLY_NEXUS_LOCAL_DIR"] = str(box)
             applied = apply(
                 root,

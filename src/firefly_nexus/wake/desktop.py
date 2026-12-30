@@ -351,46 +351,63 @@ def _macos_user_typing(app_name: str, first_text: str) -> bool:
     return str(second.get("text") or "") != first_text
 
 
+_DIALOG_CONTENT_ROLES = frozenset(
+    {
+        "AXButton",
+        "AXTextArea",
+        "AXTextField",
+        "AXStaticText",
+        "AXCheckBox",
+        "AXRadioButton",
+        "AXPopUpButton",
+        "AXComboBox",
+        "AXLink",
+    }
+)
+def system_dialog_blocks(*, subrole: str, title: str, child_roles: list[str], has_composer: bool) -> bool:
+    """Untitled system dialogs that only host an empty view are not blocking dialogs."""
+    if subrole != "AXSystemDialog" or has_composer:
+        return False
+    if (title or "").strip():
+        return True
+    return any(role in _DIALOG_CONTENT_ROLES for role in child_roles)
+
+
 def macos_dialog_script(process: str) -> str:
-    """Return the dialog probe. AXSystemDialog blocks only when it has no composer."""
+    """Return one line per window: subrole|title|child roles."""
     return f'''
 tell application "System Events"
-  if not (exists process "{process}") then return "no"
+  if not (exists process "{process}") then return "no_process"
   tell process "{process}"
     set wins to windows
+    set out to ""
     repeat with w in wins
       set roleText to ""
       set subroleText to ""
+      set titleText to ""
       try
         set roleText to role of w as text
       end try
       try
         set subroleText to subrole of w as text
       end try
-      if roleText is "AXSheet" or subroleText is "AXDialog" then return "yes"
-      if subroleText is "AXSystemDialog" then
-        set hasComposer to false
-        set scanned to 0
-        set titleText to ""
-        try
-          set titleText to title of w as text
-        end try
-        try
-          set ec to entire contents of w
-          repeat with e in ec
-            set scanned to scanned + 1
-            try
-              set r to role of e as text
-              if r is "AXTextArea" or r is "AXTextField" then set hasComposer to true
-            end try
-          end repeat
-        end try
-        if hasComposer is false and (titleText is not "" or scanned > 0) then return "yes"
-      end if
+      try
+        set titleText to title of w as text
+      end try
+      set childRoles to ""
+      try
+        set ec to entire contents of w
+        repeat with e in ec
+          try
+            set childRoles to childRoles & (role of e as text) & ","
+          end try
+        end repeat
+      end try
+      set out to out & roleText & "|" & subroleText & "|" & titleText & "|" & childRoles & linefeed
     end repeat
+    return out
   end tell
 end tell
-return "no"
 '''
 
 
@@ -480,7 +497,18 @@ def _macos_dialog_present(app_name: str) -> bool:
     )
     if proc.returncode != 0:
         return True
-    return "yes" in (proc.stdout or "").lower()
+    for line in (proc.stdout or "").splitlines():
+        parts = line.split("|", 3)
+        if len(parts) < 4:
+            continue
+        role, subrole, title, child_text = parts
+        child_roles = [item for item in child_text.split(",") if item]
+        has_composer = any(item in {"AXTextArea", "AXTextField"} for item in child_roles)
+        if role == "AXSheet" or subrole == "AXDialog":
+            return True
+        if system_dialog_blocks(subrole=subrole, title=title, child_roles=child_roles, has_composer=has_composer):
+            return True
+    return False
 
 
 def _macos_composer_state(app_name: str) -> dict[str, Any]:
