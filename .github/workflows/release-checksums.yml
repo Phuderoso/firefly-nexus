@@ -1,0 +1,63 @@
+name: Release checksums
+
+# Hashes the Python sdist and wheel already attached to a GitHub release.
+# Does not build or upload package artifacts.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag to checksum
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-checksums-${{ github.event.release.tag_name || inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  checksums:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download existing Python release artifacts
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          set -euo pipefail
+          mkdir -p assets
+          wheels=0
+          sdists=0
+          for _ in 1 2 3 4 5 6; do
+            rm -rf assets
+            mkdir -p assets
+            gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir assets --pattern 'firefly_nexus-*' || true
+            wheels=$(find assets -maxdepth 1 -type f -name 'firefly_nexus-*.whl' | wc -l)
+            sdists=$(find assets -maxdepth 1 -type f -name 'firefly_nexus-*.tar.gz' | wc -l)
+            if [ "$wheels" -eq 1 ] && [ "$sdists" -eq 1 ]; then
+              break
+            fi
+            sleep 5
+          done
+          wheels=$(find assets -maxdepth 1 -type f -name 'firefly_nexus-*.whl' | wc -l)
+          sdists=$(find assets -maxdepth 1 -type f -name 'firefly_nexus-*.tar.gz' | wc -l)
+          if [ "$wheels" -ne 1 ] || [ "$sdists" -ne 1 ]; then
+            echo "expected exactly one firefly_nexus-*.whl and one firefly_nexus-*.tar.gz, found wheels=${wheels} sdists=${sdists}" >&2
+            find assets -maxdepth 1 -type f -print >&2 || true
+            exit 1
+          fi
+
+      - name: Write and upload SHA256SUMS
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          set -euo pipefail
+          cd assets
+          sha256sum firefly_nexus-*.whl firefly_nexus-*.tar.gz > SHA256SUMS
+          test -s SHA256SUMS
+          cat SHA256SUMS
+          gh release upload "$TAG" SHA256SUMS --repo "$GITHUB_REPOSITORY"
