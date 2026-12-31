@@ -15,6 +15,11 @@ from typing import Any
 
 from firefly_nexus.engine.contacts import ContactsError, export_contacts, snippet_text
 from firefly_nexus.engine.directory import public_entry, resolve_recipient
+from firefly_nexus.engine.hello import (
+    ack_shown_notices,
+    flush_stdout,
+    format_held_expired_notices,
+)
 from firefly_nexus.engine.hello import inbox as local_inbox
 from firefly_nexus.engine.local_mcp import DEFAULT_AGENT, LocalMCP, ToolError
 from firefly_nexus.engine.mailbox import (
@@ -420,11 +425,12 @@ def _unknown_message(resolved: dict[str, Any]) -> str:
     )
 
 
-def _print(payload: dict[str, Any], *, as_json: bool, text: str) -> None:
+def _print(payload: dict[str, Any], *, as_json: bool, text: str) -> bool:
     if as_json:
         print(json.dumps(payload, indent=2, ensure_ascii=False))
     else:
         print(text)
+    return flush_stdout()
 
 
 def render_who(payload: dict[str, Any]) -> str:
@@ -486,6 +492,7 @@ def render_inbox(payload: dict[str, Any]) -> str:
         lines.append("- [" + str(m.get("id")) + "] from " + str(sender))
         if body:
             lines.append("  " + str(body).replace("\n", "\n  "))
+    lines.extend(format_held_expired_notices(payload))
     return "\n".join(lines)
 
 
@@ -533,7 +540,11 @@ def cli(args: Any) -> int:
                 directory=getattr(args, "dir", None),
                 from_peer=getattr(args, "from_peer", None),
             )
-            _print(out, as_json=bool(args.json), text=render_inbox(out))
+            shown = _print(out, as_json=bool(args.json), text=render_inbox(out))
+            if shown and out.get("source") == "local":
+                name = getattr(args, "agent_as", None) or os.environ.get("FIREFLY_NEXUS_AGENT")
+                if name:
+                    ack_shown_notices(str(name), out, directory=getattr(args, "dir", None))
             return 0
         if cmd == "export-contacts":
             if getattr(args, "print_snippet", None) and not getattr(args, "out_dir", None) and getattr(args, "snippet_only", False):

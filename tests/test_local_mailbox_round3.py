@@ -110,6 +110,7 @@ def test_held_mail_expires_after_configured_days(tmp_path, monkeypatch):
     os.chmod(path, 0o600)
     monkeypatch.setenv("FIREFLY_NEXUS_HELD_TTL_DAYS", "2")
     assert held_ttl_days() == 2
+    # Expiry also waits out the one-hour grace period.
     bob = LocalMCP(d, "bob")
     call(bob, "update_profile", {"role": "peer"})
     state = json.loads(path.read_text())

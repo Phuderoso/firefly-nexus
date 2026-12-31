@@ -80,6 +80,39 @@ def inbox(name: str, *, directory: str | None = None, include_read: bool = False
     return res
 
 
+def format_held_expired_notices(payload: dict[str, Any]) -> list[str]:
+    notices = [n for n in payload.get("held_expired") or [] if isinstance(n, dict)]
+    if not notices:
+        return []
+    lines = ["Notices:"]
+    for notice in notices:
+        recipient = notice.get("to") or "?"
+        mid = notice.get("id") or "?"
+        when = notice.get("expires_at") or notice.get("created") or "?"
+        lines.append(
+            "- held_expired recipient=" + str(recipient) + " id=" + str(mid) + " expired_at=" + str(when)
+        )
+    return lines
+
+
+def flush_stdout() -> bool:
+    try:
+        sys.stdout.flush()
+    except OSError:
+        return False
+    return True
+
+
+def ack_shown_notices(name: str, payload: dict[str, Any], *, directory: str | None = None) -> None:
+    ids = [
+        str(n["id"])
+        for n in payload.get("held_expired") or []
+        if isinstance(n, dict) and n.get("id")
+    ]
+    if ids:
+        LocalMCP(directory, name).ack_held_expired_notices(ids)
+
+
 def _render_hello(out: dict[str, Any]) -> str:
     lines = ["Hello, " + out["you"] + ". You are registered in the local mailbox (" + out["mailbox"] + ")."]
     if out.get("sent"):
@@ -109,6 +142,7 @@ def _render_inbox(res: dict[str, Any]) -> str:
         lines.append(head + ("" if m.get("verified") else "  (signature: " + str(m.get("signature")) + ")"))
         if "body" in m:
             lines.append("  " + m["body"].replace(chr(10), chr(10) + "  "))
+    lines.extend(format_held_expired_notices(res))
     if res.get("warning"):
         lines.append("warning: " + res["warning"])
     return chr(10).join(lines)
@@ -124,6 +158,8 @@ def cli(args: Any) -> int:
             return 3 if sent.get("held") else 0
         res = inbox(args.agent_as, directory=args.dir, include_read=args.all, mark_read=args.mark_read)
         print(json.dumps(res, indent=2, ensure_ascii=False) if args.json else _render_inbox(res))
+        if flush_stdout():
+            ack_shown_notices(args.agent_as, res, directory=args.dir)
         return 0
     except ToolError as e:
         print("firefly-nexus " + args.cmd + ": " + str(e), file=sys.stderr)
