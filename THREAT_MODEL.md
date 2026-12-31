@@ -13,7 +13,8 @@ cursor-agent on macOS.
 
 The guided setup page also binds to `127.0.0.1` only. It checks the Host header
 against loopback names, requires a CSRF token on API calls, and rejects a
-foreign Origin.
+foreign Origin. The optional test-hello POST uses that same loopback, token,
+and Origin check, and sends only through the local mailbox.
 
 ## Assets and authority
 

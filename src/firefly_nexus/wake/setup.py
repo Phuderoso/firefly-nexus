@@ -117,7 +117,11 @@ def start_listeners(home: Path) -> list[WakeServer]:
         if str(row.get("adapter") or "passive") == "passive":
             continue
         port = int(row.get("port") or 0)
-        server = WakeServer(name, home=home, port=port)
+        try:
+            server = WakeServer(name, home=home, port=port)
+        except OSError:
+            # A previous setup or service may already be listening on this port.
+            continue
         server.start_background()
         servers.append(server)
     return servers
