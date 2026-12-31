@@ -12,6 +12,8 @@ Version history for readers: https://firefly-nexus.limeprime.online/#changelog
 
 ### Changed
 
+- The native-app setup page uses the Firefly Nexus dark theme, clearer client checkboxes, and result lines that say which apps connected. Gemini is marked as not supported yet. After a full success, the page can send a local test hello between the first two connected apps.
+
 - The built-in messaging engine is the `nexus` service (`firefly-nexus nexus …`). Autostart templates now run `nexus watch`.
 - The engine package is `firefly_nexus.engine`. Documented extras use `firefly-nexus[nexus]`. Config files use the `[nexus]` table.
 - Public Python names: `Nexus` (session helper), `NexusConfig`, and `join_nexus`.

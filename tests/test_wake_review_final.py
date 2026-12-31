@@ -260,13 +260,15 @@ def test_cli_prints_the_cursor_headless_warning(tmp_path, monkeypatch, capsys):
 
 
 def test_wizard_labels_cursor_agent_and_hides_desktop_wake():
-    assert "Allow paid headless cursor-agent wake" in _PAGE
+    assert "Let new messages start Cursor Agent automatically (optional)" in _PAGE
     assert "Allow paid headless Claude wake" not in _PAGE
     assert "data.desktop_wake_enabled" in _PAGE
     assert 'data.os === "macos"' in _PAGE
     assert "You can close this tab." in _PAGE
     assert "asks before waking a desktop app" not in _PAGE
     assert "offersMissingOption" in _PAGE
+    assert "Gemini isn't supported yet." in _PAGE
+    assert "Show me how" not in _PAGE
 
 
 def test_guided_setup_from_empty_home_offers_cursor_agent(tmp_path, monkeypatch):
