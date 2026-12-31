@@ -1,7 +1,7 @@
 # Copy to $XDG_CONFIG_HOME/firefly-nexus/config.toml (or pass --config).
 # Every value can also be set with FIREFLY_NEXUS_<FIELD> (upper case).
 
-[bridge]
+[nexus]
 # Leader socket of the target grok-tui (placeholders only in this example).
 socket_path = "~/.grok/leader-example.sock"
 session_id  = "sess-example-0001"
@@ -33,7 +33,7 @@ agent_a_permission_mode = "pending"  # or "allowlist_shared". allow_all_own_turn
 agent_b_permission_mode = "pending"
 agent_c_permission_mode = "pending"
 # Extra agents named in `agents` stay pending unless listed here.
-# [bridge.permission_mode_overrides]
+# [nexus.permission_mode_overrides]
 # role-1 = "pending"
 shared_dir = "shared/"
 allowed_tool_kinds = ["edit"]
@@ -88,7 +88,7 @@ inbound_dir = "memory/shared/inbound"
 repo = "Owner/channel-canal"
 pr = "1"
 
-# VIP roster: scripts/channel-call (via channel-gh roster) and firefly_nexus.bridge.speaker.
+# VIP roster: scripts/channel-call (via channel-gh roster) and firefly_nexus.engine.speaker.
 # Missing/empty => nobody is VIP (fail closed). GitHub login is never speaker.
 [channel_roster]
 vip = ["agent-a", "agent-b", "agent-c", "agent-d", "owner", "peerx"]
@@ -127,7 +127,7 @@ peerx = ["peerxb"]
 # [channel_wake]
 # legacy_unsigned_wake = false
 
-# Presence/occupancy before wake/knock (firefly_nexus.bridge.presence; read-only, dry-run design).
+# Presence/occupancy before wake/knock (firefly_nexus.engine.presence; read-only, dry-run design).
 # Only a VIP-gated wake reads presence; only "idle" knocks. busy/absent/unknown/stale => deferred.
 [channel_presence]
 max_age_s = 120  # writer cadence 30 s => ~4 beats
@@ -147,7 +147,7 @@ backoff_cap_s = 600
 [channel_presence.terminals]
 Example = "~/.local/state/firefly-nexus/presence/example.json"
 
-# Optional outbox persistence across daemon restarts (firefly_nexus.bridge.queue_store).
+# Optional outbox persistence across daemon restarts (firefly_nexus.engine.queue_store).
 # Without this section, or with state_path omitted/empty, the queue stays memory-only
 # (identical to pre-persist behaviour). Path is local to the box; do not put secrets
 # in the file (HMAC keys and tokens are never written). Uncomment to enable:

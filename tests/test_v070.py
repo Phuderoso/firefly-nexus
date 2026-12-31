@@ -12,9 +12,9 @@ from urllib.parse import parse_qs, urlparse
 
 import pytest
 
-from firefly_nexus.bridge import __version__
-from firefly_nexus.bridge.cli import main
-from firefly_nexus.bridge.mailbox import (
+from firefly_nexus.engine import __version__
+from firefly_nexus.engine.cli import main
+from firefly_nexus.engine.mailbox import (
     EXPECTED_TOOLS,
     EXPECTED_TOOLS_070,
     MailboxClient,
@@ -171,7 +171,7 @@ def test_signed_url_must_be_same_origin(fake):
 
 
 def test_upload_size_limit(fake, tmp_path):
-    from firefly_nexus.bridge.mailbox import MailboxConfigError
+    from firefly_nexus.engine.mailbox import MailboxConfigError
 
     big = tmp_path / "big"
     big.write_bytes(b"x" * (512 * 1024 + 1))
@@ -212,7 +212,7 @@ def test_cli_redeem_and_rotate_write_tokens_not_stdout(fake, tmp_path, capsys):
 
 
 def test_setup_mailbox_dry_run_then_idempotent(fake, tmp_path):
-    from firefly_nexus.bridge.setup_mailbox import setup_mailbox
+    from firefly_nexus.engine.setup_mailbox import setup_mailbox
 
     cfg = tmp_path / "cfg"
     plan = setup_mailbox(url=fake.url, config_dir=cfg, invite_code="GOOD" * 8, with_ed25519=True, dry_run=True)
@@ -231,7 +231,7 @@ def test_setup_mailbox_dry_run_then_idempotent(fake, tmp_path):
 
 
 def test_setup_mailbox_without_token_reports_missing(fake, tmp_path):
-    from firefly_nexus.bridge.setup_mailbox import setup_mailbox
+    from firefly_nexus.engine.setup_mailbox import setup_mailbox
 
     res = setup_mailbox(url=fake.url, config_dir=tmp_path / "c")
     assert res["ok"] is False and res["steps"][1]["status"] == "missing"

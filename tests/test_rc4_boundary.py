@@ -8,9 +8,9 @@ from zoneinfo import ZoneInfo
 from test_rc2 import make_broker as make_broker
 from test_v030 import ready
 
-from firefly_nexus.bridge.audit import local_time
-from firefly_nexus.bridge.broker_store import BrokerStore
-from firefly_nexus.bridge.errors import PreSendRejected
+from firefly_nexus.engine.audit import local_time
+from firefly_nexus.engine.broker_store import BrokerStore
+from firefly_nexus.engine.errors import PreSendRejected
 
 
 def cross_during_claim(d):

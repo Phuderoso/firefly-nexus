@@ -19,10 +19,10 @@ from test_rc2 import make_broker as make_broker  # noqa: F401  (fixture)
 from test_v030 import Peer
 from test_wake_vs_tool import _write_perm_mock
 
-import firefly_nexus.bridge.channel as channel
-import firefly_nexus.bridge.ipc as ipc_mod
-from firefly_nexus.bridge.channel import ChannelConfig, run_channel_turn
-from firefly_nexus.bridge.wake_envelope import (
+import firefly_nexus.engine.channel as channel
+import firefly_nexus.engine.ipc as ipc_mod
+from firefly_nexus.engine.channel import ChannelConfig, run_channel_turn
+from firefly_nexus.engine.wake_envelope import (
     count_permission_requests,
     count_real_approvals,
     write_pending_card,

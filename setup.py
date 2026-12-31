@@ -1,7 +1,7 @@
 """Build hook: copy scripts/channel-* into the package so the wheel ships them.
 
 ``scripts/`` stays the source of truth. The copies in
-``firefly_nexus.bridge/_channel_scripts/`` are build artifacts and are git-ignored.
+``firefly_nexus.engine/_channel_scripts/`` are build artifacts and are git-ignored.
 """
 
 import shutil
@@ -17,7 +17,7 @@ SCRIPTS = ("channel-gh", "channel-keygen", "channel-knock", "channel-call", "cha
 class BuildPyWithChannelScripts(build_py):
     def run(self):
         super().run()
-        dest = Path(self.build_lib) / "firefly_nexus" / "bridge" / "_channel_scripts"
+        dest = Path(self.build_lib) / "firefly_nexus" / "engine" / "_channel_scripts"
         dest.mkdir(parents=True, exist_ok=True)
         for name in SCRIPTS:
             shutil.copy2(ROOT / "scripts" / name, dest / name)

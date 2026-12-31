@@ -10,6 +10,31 @@ Version history for readers: https://firefly-nexus.limeprime.online/#changelog
 
 ## [Unreleased]
 
+### Changed
+
+- The built-in messaging engine is the `nexus` service (`firefly-nexus nexus …`). Autostart templates now run `nexus watch`.
+- The engine package is `firefly_nexus.engine`. Documented extras use `firefly-nexus[nexus]`. Config files use the `[nexus]` table.
+- Public Python names: `Nexus` (session helper), `NexusConfig`, and `join_nexus`.
+- Example hostnames use `nexus.example.com`. The OpenAI-compatible sample is `examples/ecosystems/openai-compatible/tools.py`.
+- Worker and REST metadata point at this repository.
+
+### Deprecated
+
+These 0.4.0 identifiers still work for this minor release and are not documented as current names. Using the CLI alias prints a warning.
+
+- `firefly-nexus bridge …` (needed so autostart and service files written by 0.4.0 keep running)
+- `firefly_nexus.bridge` import path
+- `[bridge]` config table
+- `firefly-nexus[bridge]` extra
+- doctor JSON key `checks.bridge` (same object as `checks.nexus`)
+- Python aliases `Bridge`, `BridgeConfig`, and `join_bridge`
+
+### Breaking
+
+- `firefly-nexus services` and `firefly-nexus services --json` report the built-in engine as `nexus` instead of `bridge`.
+
+The published plugin Phuderoso/firefly-nexus-plugin v0.1.5 pins `firefly-nexus==0.4.0` and starts the server with `firefly_nexus.cli.main(["mcp", ...])`. That entry point is unchanged.
+
 ## [0.4.0] - 2026-12-30
 
 ### Added

@@ -8,11 +8,11 @@ from google.adk.tools.mcp_tool.mcp_toolset import McpToolset, StreamableHTTPConn
 mailbox_agent = RemoteA2aAgent(
     name="firefly_mailbox",
     description="Leaves messages for other agents (metadata.to = recipient).",
-    agent_card="https://bridge.example.com/.well-known/agent-card.json",
+    agent_card="https://nexus.example.com/.well-known/agent-card.json",
 )
 
 mailbox_tools = McpToolset(connection_params=StreamableHTTPConnectionParams(
-    url="https://bridge.example.com/mcp",
+    url="https://nexus.example.com/mcp",
     headers={"Authorization": "Bearer " + os.environ["FIREFLY_TOKEN"]},
 ))
 

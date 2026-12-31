@@ -5,7 +5,7 @@ A service is any installed distribution that declares an entry point in the
 firefly_nexus.services group, for example in its pyproject.toml::
 
     [project.entry-points."firefly_nexus.services"]
-    bridge = "firefly_nexus.bridge.cli:main"
+    nexus = "firefly_nexus.engine.cli:main"
 
 The entry point must resolve to a callable main(argv: list[str] | None) -> int.
 Nothing is imported until a service is actually dispatched to.
@@ -26,7 +26,9 @@ from importlib.metadata import EntryPoint, entry_points
 from typing import Any
 
 GROUP = "firefly_nexus.services"
-MIN_BRIDGE_VERSION = "0.11.0"
+ENGINE_SERVICE = "nexus"
+DEPRECATED_ENGINE_SERVICE = "bridge"  # 0.4.0 service name; accepted for one minor release
+MIN_ENGINE_VERSION = "0.11.0"
 EXIT_PLUGIN_ERROR = 3
 _NAME_OK = set("abcdefghijklmnopqrstuvwxyz0123456789-_")
 
@@ -49,26 +51,26 @@ class Service:
         return {"name": self.name, "distribution": self.distribution, "version": self.version, "entry_point": self.value}
 
 
-BUILTIN_BRIDGE = "firefly_nexus.bridge.cli:main"
+BUILTIN_ENGINE = "firefly_nexus.engine.cli:main"
 
 
-def builtin_bridge() -> Service:
+def builtin_engine() -> Service:
     """The engine shipped inside firefly-nexus itself (0.3.0+)."""
     from firefly_nexus import __version__
 
-    ep = EntryPoint(name="bridge", value=BUILTIN_BRIDGE, group=GROUP)
-    return Service(name="bridge", distribution="firefly-nexus", version=__version__,
-                   value=BUILTIN_BRIDGE, entry_point=ep)
+    ep = EntryPoint(name=ENGINE_SERVICE, value=BUILTIN_ENGINE, group=GROUP)
+    return Service(name=ENGINE_SERVICE, distribution="firefly-nexus", version=__version__,
+                   value=BUILTIN_ENGINE, entry_point=ep)
 
 
-def _is_compat_bridge(ep: EntryPoint) -> bool:
+def _is_compat_engine(ep: EntryPoint) -> bool:
     """True for the engine entry point declared by firefly-nexus (compat package or <= 0.11)."""
     dist = getattr(ep, "dist", None)
     name = getattr(dist, "name", None) if dist else None
     if not name or name.lower().replace("_", "-") != "firefly-nexus":
         return False
     module = ep.value.split(":", 1)[0].strip()
-    return module == "firefly_nexus.bridge.cli" or module.startswith("firefly_nexus.bridge")
+    return module.startswith(("firefly_nexus.engine", "firefly_nexus.bridge"))
 
 
 @dataclass
@@ -88,17 +90,15 @@ def discover_safe() -> Discovery:
         eps = list(entry_points(group=GROUP))
     except Exception as e:  # noqa: BLE001 - broken metadata must not crash the hub
         result.errors.append(f"could not enumerate {GROUP}: {type(e).__name__}: {e}")
-        result.services = {"bridge": builtin_bridge()}
+        result.services = {ENGINE_SERVICE: builtin_engine()}
         return result
     found: dict[str, Service] = {}
-    compat_bridge = False
     for ep in eps:
         try:
             key = ep.name.lower()
-            if key == "bridge" and _is_compat_bridge(ep):
-                # firefly-nexus (compatibility package, or <= 0.11) declaring the engine itself:
-                # the built-in engine is used instead. Any other plugin named bridge still wins.
-                compat_bridge = True
+            if key in (ENGINE_SERVICE, DEPRECATED_ENGINE_SERVICE) and _is_compat_engine(ep):
+                # firefly-nexus declaring the engine itself (current `nexus` or 0.4.0 `bridge`):
+                # the built-in engine is used instead. Any other plugin with those names still wins.
                 continue
             if not _valid(key) or key in found:
                 continue
@@ -112,8 +112,8 @@ def discover_safe() -> Discovery:
             )
         except Exception as e:  # noqa: BLE001 - one bad entry point never hides the others
             result.errors.append(f"skipping broken entry point {getattr(ep, 'name', '?')!r}: {type(e).__name__}: {e}")
-    if "bridge" not in found:
-        found["bridge"] = builtin_bridge()
+    if ENGINE_SERVICE not in found:
+        found[ENGINE_SERVICE] = builtin_engine()
     result.services = dict(sorted(found.items()))
     return result
 
@@ -124,7 +124,13 @@ def discover() -> dict[str, Service]:
 
 
 def get(name: str) -> Service | None:
-    return discover().get(name.lower())
+    key = name.lower()
+    services = discover()
+    if key in services:
+        return services[key]
+    if key == DEPRECATED_ENGINE_SERVICE:
+        return services.get(ENGINE_SERVICE)
+    return None
 
 
 _PEP440_RE = re.compile(
@@ -207,15 +213,15 @@ def version_at_least(version: str | None, minimum: str) -> bool:
     return _cmp_keys(have, want_key) >= 0
 
 
-def bridge_version_warning(service: Service) -> str | None:
-    """Warning text when the bridge service is older than the version 0.2.0 expects."""
-    if service.name != "bridge" or not service.version:
+def engine_version_warning(service: Service) -> str | None:
+    """Warning text when the Nexus engine service is older than the version 0.2.0 expects."""
+    if service.name != ENGINE_SERVICE or not service.version:
         return None
     if service.distribution == "firefly-nexus":
         return None  # built-in engine: its version is the firefly-nexus version
-    if version_at_least(service.version, MIN_BRIDGE_VERSION):
+    if version_at_least(service.version, MIN_ENGINE_VERSION):
         return None
-    return (f"firefly-nexus {service.version} is older than {MIN_BRIDGE_VERSION} "
+    return (f"firefly-nexus {service.version} is older than {MIN_ENGINE_VERSION} "
             "(watch/join/HMAC expected by firefly-nexus 0.2.1); upgrade with: pipx upgrade firefly-nexus "
             "(or: uv tool upgrade firefly-nexus)")
 

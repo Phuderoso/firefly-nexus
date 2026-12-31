@@ -6,8 +6,8 @@ import json
 import threading
 import time
 
-from firefly_nexus.bridge.hello import hello
-from firefly_nexus.bridge.local_mcp import LocalMCP
+from firefly_nexus.engine.hello import hello
+from firefly_nexus.engine.local_mcp import LocalMCP
 from firefly_nexus.wake.constants import PING_PREFIX
 from firefly_nexus.wake.crypto import generate_secret, write_secret
 from firefly_nexus.wake.paths import secret_path

@@ -9,7 +9,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from firefly_nexus.bridge import cli, discover, hello
+from firefly_nexus.engine import cli, discover, hello
 
 EXE = "/abs/venv/bin/firefly-nexus"
 

@@ -7,8 +7,8 @@ from test_rc2 import begin
 from test_rc2 import make_broker as make_broker
 from test_v030 import permission
 
-from firefly_nexus.bridge.config import load_config
-from firefly_nexus.bridge.permissions import PermissionPolicy
+from firefly_nexus.engine.config import load_config
+from firefly_nexus.engine.permissions import PermissionPolicy
 
 
 def request_for(session, target, kind="read"):

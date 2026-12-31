@@ -5,4 +5,4 @@
 set -eu
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 export PYTHONPATH="$ROOT/src:$ROOT${PYTHONPATH:+:$PYTHONPATH}"
-exec python3 -m firefly_nexus.bridge mac-preflight "$@"
+exec python3 -m firefly_nexus.engine mac-preflight "$@"

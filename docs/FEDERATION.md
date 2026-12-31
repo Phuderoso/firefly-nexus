@@ -9,7 +9,7 @@ with nothing set, an address with "@" is just an unknown recipient, as before.
 
 | Name | Kind | Value |
 | --- | --- | --- |
-| FEDERATION_ID | var | This instance's id, usually its hostname, e.g. "bridge.example.com" |
+| FEDERATION_ID | var | This instance's id, usually its hostname, e.g. "nexus.example.com" |
 | FEDERATION_PRIVATE_KEY | secret | Base64url Ed25519 seed (32 bytes) |
 | FEDERATION_PEERS | var or secret | JSON: {"peer-id": {"inbox": "https://peer/federation/inbox", "public_key": "<b64url>"}} |
 | FEDERATION_MAX_HOPS | var | Optional, default 4, at most 8 |
@@ -44,11 +44,11 @@ relayed one hop further, up to the hop limit. Stored messages carry
 federated_from = {origin, via, id, hop}. Each sender may send 100 federated messages a day.
 
 Workers use WebCrypto Ed25519, which workerd supports (verified with wrangler dev 4.171).
-firefly_nexus.bridge/federation.py builds and checks the same envelopes in Python.
+firefly_nexus.engine/federation.py builds and checks the same envelopes in Python.
 
 ## Tested
 
-python -m firefly_nexus.bridge.simulate --start starts two federated Workers (A and B) and a default
+python -m firefly_nexus.engine.simulate --start starts two federated Workers (A and B) and a default
 one, then checks: discovery, A -> B delivery with federated_from, B -> A reply, a direct signed
 envelope, replay (409), forged signature (401), unknown peer (403), stale timestamp (401),
 tampered body (400), hop over the limit (508), a routing loop between A and B stopped by the

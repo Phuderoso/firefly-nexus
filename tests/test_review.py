@@ -4,10 +4,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from firefly_nexus.bridge.config import BridgeConfig
-from firefly_nexus.bridge.daemon import AcpSession
-from firefly_nexus.bridge.permissions import PermissionPolicy
-from firefly_nexus.bridge.queue import Turn
+from firefly_nexus.engine.config import NexusConfig
+from firefly_nexus.engine.daemon import AcpSession
+from firefly_nexus.engine.permissions import PermissionPolicy
+from firefly_nexus.engine.queue import Turn
 
 
 class Capture:
@@ -19,7 +19,7 @@ class Capture:
 
 
 def ready_session(**overrides):
-    cfg = BridgeConfig(session_id="sess-example-0001", live_send=True, **overrides)
+    cfg = NexusConfig(session_id="sess-example-0001", live_send=True, **overrides)
     s = AcpSession(cfg, policy=PermissionPolicy(mode="allowlist"))
     s.conn = Capture()
     s.loaded_session_id = cfg.session_id

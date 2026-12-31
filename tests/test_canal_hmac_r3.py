@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from firefly_nexus.bridge import speaker as sp
+from firefly_nexus.engine import speaker as sp
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts" / "channel-gh"

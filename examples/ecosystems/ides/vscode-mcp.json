@@ -2,7 +2,7 @@
   "servers": {
     "firefly": {
       "type": "http",
-      "url": "https://bridge.example.com/mcp"
+      "url": "https://nexus.example.com/mcp"
     }
   }
 }

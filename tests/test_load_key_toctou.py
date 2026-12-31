@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from firefly_nexus.bridge import envelope, speaker
+from firefly_nexus.engine import envelope, speaker
 
 GOOD_HEX = "11" * 32
 EVIL_HEX = "ee" * 32

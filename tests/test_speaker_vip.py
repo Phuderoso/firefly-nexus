@@ -1,4 +1,4 @@
-"""firefly_nexus.bridge.speaker: shared sender parse, VIP roster + aliases (config.toml), wake gate."""
+"""firefly_nexus.engine.speaker: shared sender parse, VIP roster + aliases (config.toml), wake gate."""
 from __future__ import annotations
 
 import importlib.machinery
@@ -8,8 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from firefly_nexus.bridge import speaker as sp
-from firefly_nexus.bridge.wake_envelope import parse_wake_envelope
+from firefly_nexus.engine import speaker as sp
+from firefly_nexus.engine.wake_envelope import parse_wake_envelope
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts" / "channel-gh"
@@ -191,11 +191,11 @@ def test_example_config_carries_the_roster() -> None:
 
 
 def test_no_compiled_roster_in_sources() -> None:
-    for rel in ("src/firefly_nexus/bridge/speaker.py", "scripts/channel-call", "scripts/channel-gh"):
+    for rel in ("src/firefly_nexus/engine/speaker.py", "scripts/channel-call", "scripts/channel-gh"):
         text = (ROOT / rel).read_text(encoding="utf-8")
         assert 'VIP="agent-a agent-b agent-c user"' not in text
         assert "VIP_SENDERS" not in text
-        assert "RELAY_BY = " in text or rel != "src/firefly_nexus/bridge/speaker.py"
+        assert "RELAY_BY = " in text or rel != "src/firefly_nexus/engine/speaker.py"
 
 
 def test_channel_gh_roster_cmd(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:

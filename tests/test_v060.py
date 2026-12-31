@@ -11,9 +11,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
-from firefly_nexus.bridge import __version__, ed25519
-from firefly_nexus.bridge.cli import main
-from firefly_nexus.bridge.envelope import (
+from firefly_nexus.engine import __version__, ed25519
+from firefly_nexus.engine.cli import main
+from firefly_nexus.engine.envelope import (
     generate_ed25519_key_files,
     key_id,
     load_ed25519_public,
@@ -136,10 +136,10 @@ def test_cli_keygen_and_verify_ed25519(tmp_path, capsys):
 
 
 def test_config_requires_ed25519_key_file():
-    from firefly_nexus.bridge.config import BridgeConfig, ConfigError
+    from firefly_nexus.engine.config import NexusConfig, ConfigError
 
     with pytest.raises(ConfigError, match="ed25519_key_file_required"):
-        BridgeConfig(auth_mode="ed25519").validate(require_target=False)
+        NexusConfig(auth_mode="ed25519").validate(require_target=False)
 
 
 # --- hosted mailbox client against a local fake Worker -------------------------------------
@@ -159,7 +159,7 @@ class FakeWorker:
         if m == "initialize":
             return 200, {"jsonrpc": "2.0", "id": payload["id"], "result": {"serverInfo": {"name": "fake", "version": "0.6.0"}}}
         if m == "tools/list":
-            from firefly_nexus.bridge.mailbox import EXPECTED_TOOLS
+            from firefly_nexus.engine.mailbox import EXPECTED_TOOLS
 
             return 200, {"jsonrpc": "2.0", "id": payload["id"], "result": {"tools": [{"name": n} for n in EXPECTED_TOOLS]}}
         name = payload["params"]["name"]
@@ -204,7 +204,7 @@ def fake_worker():
 
 
 def _client(worker):
-    from firefly_nexus.bridge.mailbox import MailboxClient
+    from firefly_nexus.engine.mailbox import MailboxClient
 
     return MailboxClient(worker.url, "t" * 40, sleeper=lambda s: None)
 
@@ -216,7 +216,7 @@ def test_mailbox_user_agent_and_doctor(fake_worker):
 
 
 def test_mailbox_send_without_key_is_not_retried(fake_worker):
-    from firefly_nexus.bridge.mailbox import MailboxError
+    from firefly_nexus.engine.mailbox import MailboxError
 
     fake_worker.fail_next = [503]
     with pytest.raises(MailboxError):
@@ -236,7 +236,7 @@ def test_mailbox_send_with_idempotency_key_retries_once_stored(fake_worker):
 
 
 def test_mailbox_guards():
-    from firefly_nexus.bridge.mailbox import MailboxClient, MailboxConfigError, resolve_url
+    from firefly_nexus.engine.mailbox import MailboxClient, MailboxConfigError, resolve_url
 
     c = MailboxClient("http://127.0.0.1:9/mcp", "t" * 40)
     with pytest.raises(MailboxConfigError):
@@ -251,7 +251,7 @@ def test_mailbox_guards():
 
 
 def test_serve_refuses_non_loopback():
-    from firefly_nexus.bridge.serve import ServeError, check_host
+    from firefly_nexus.engine.serve import ServeError, check_host
 
     for host in ("0.0.0.0", "192.168.1.5", "::"):
         with pytest.raises(ServeError):
@@ -288,7 +288,7 @@ def _req(url, *, method="GET", body=None, token=None):
 
 
 def test_serve_routes(edkeys):
-    from firefly_nexus.bridge.serve import Adapter, serve_in_thread
+    from firefly_nexus.engine.serve import Adapter, serve_in_thread
 
     priv, pub = edkeys
     token = "local-token-0123456789abcdef"

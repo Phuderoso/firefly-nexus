@@ -4,7 +4,7 @@ import os
 from qwen_agent.agents import Assistant
 
 tools = [{"mcpServers": {"firefly": {
-    "url": "https://bridge.example.com/mcp",
+    "url": "https://nexus.example.com/mcp",
     "type": "streamable-http",
     "headers": {"Authorization": "Bearer " + os.environ["FIREFLY_TOKEN"]},
 }}}]

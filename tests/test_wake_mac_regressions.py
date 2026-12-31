@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from firefly_nexus.bridge.hello import hello
+from firefly_nexus.engine.hello import hello
 from firefly_nexus.wake.adapters import CliAdapter
 from firefly_nexus.wake.desktop import (
     macos_composer_script,

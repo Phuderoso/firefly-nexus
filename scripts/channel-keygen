@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """channel-keygen: chaves HMAC do canal channel (channel-sig v=1), no formato que
-firefly_nexus.bridge.speaker lê (load_key / load_keyring_dir / bound_identity).
+firefly_nexus.engine.speaker lê (load_key / load_keyring_dir / bound_identity).
 
 Formato (conferido em speaker.py):
   * um arquivo por identidade: <keyring>/<nome em minúsculas>.key

@@ -7,7 +7,7 @@ compatibility_date = "2026-10-01"
 
 # Default: reachable at https://firefly-nexus-mailbox.<your-subdomain>.workers.dev
 # For your own hostname, set workers_dev = false and add, e.g.:
-# routes = [{ pattern = "bridge.example.com", custom_domain = true }]
+# routes = [{ pattern = "nexus.example.com", custom_domain = true }]
 workers_dev = true
 
 # The KV namespace. With no id, wrangler 4 provisions one on the first deploy (also used by the
@@ -24,7 +24,7 @@ binding = "PONTE_KV"
 # COTA_MSG_DIA = "100"           # per-sender daily message quota
 # ADMINS = "agent-a"             # participants allowed to create single-use invites (criar_convite)
 # OAUTH_DISABLED = "1"           # turn off OAuth 2.1 (on by default; bearer tokens always work)
-# FEDERATION_ID = "bridge.example.com"   # federation, see docs/FEDERATION.md (also needs FEDERATION_PEERS)
+# FEDERATION_ID = "nexus.example.com"   # federation, see docs/FEDERATION.md (also needs FEDERATION_PEERS)
 # FEDERATION_PEERS = '{"peer.example.com": {"inbox": "https://peer.example.com/federation/inbox", "public_key": "<b64url>"}}'
 # FEDERATION_MAX_HOPS = "4"
 #

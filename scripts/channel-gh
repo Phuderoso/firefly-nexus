@@ -22,13 +22,13 @@ from typing import Any, Callable
 
 def _load_speaker():
     try:
-        from firefly_nexus.bridge import speaker as _sp  # type: ignore[import-not-found]
+        from firefly_nexus.engine import speaker as _sp  # type: ignore[import-not-found]
 
         return _sp
     except ImportError:
         pass
     try:
-        from firefly_nexus.bridge import speaker as _sp  # type: ignore[import-not-found]
+        from firefly_nexus.engine import speaker as _sp  # type: ignore[import-not-found]
 
         return _sp
     except ImportError:
@@ -38,15 +38,15 @@ def _load_speaker():
     here = Path(os.path.realpath(__file__)).parent
     for cand in (
         os.environ.get("FIREFLY_NEXUS_SPEAKER", ""),
-        str(here.parent / "src" / "firefly_nexus" / "bridge" / "speaker.py"),
-        str(here.parent / "firefly_nexus" / "bridge" / "speaker.py"),
-        str(here / "firefly_nexus" / "bridge" / "speaker.py"),
+        str(here.parent / "src" / "firefly_nexus" / "engine" / "speaker.py"),
+        str(here.parent / "firefly_nexus" / "engine" / "speaker.py"),
+        str(here / "firefly_nexus" / "engine" / "speaker.py"),
     ):
         if cand and Path(cand).is_file():
-            spec = importlib.util.spec_from_file_location("firefly_nexus.bridge_speaker", cand)
+            spec = importlib.util.spec_from_file_location("firefly_nexus.engine_speaker", cand)
             if spec and spec.loader:
                 mod = importlib.util.module_from_spec(spec)
-                sys.modules.setdefault("firefly_nexus.bridge_speaker", mod)
+                sys.modules.setdefault("firefly_nexus.engine_speaker", mod)
                 spec.loader.exec_module(mod)
                 return mod
     raise SystemExit(
@@ -648,7 +648,7 @@ def canonical_alias_key(aliases: list[str]) -> str:
 
 
 # Cursor files stay here (--wait id floor: wait_poll/unshown_floor above). Shared schema:
-# firefly_nexus.bridge.canal_cursor.
+# firefly_nexus.engine.canal_cursor.
 
 
 def cursor_path(name: str, state_dir: Path | None = None) -> Path:

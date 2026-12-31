@@ -10,7 +10,7 @@ Two ways in:
 The connector wizard registers a static client (no DCR). Register one first and use its
 client_id (PKCE public client) with the redirect URI the wizard shows:
 
-    firefly-nexus mailbox oauth-register --url https://bridge.example.com/mcp \
+    firefly-nexus mailbox oauth-register --url https://nexus.example.com/mcp \
       --redirect-uri https://global.consent.azure-apim.net/redirect/<connector-id> --client-name "Copilot Studio"
 
 Or use API key auth: header "Authorization", value "Bearer <participant token>".

@@ -11,8 +11,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from firefly_nexus.bridge import presence as pr
-from firefly_nexus.bridge import speaker as sp
+from firefly_nexus.engine import presence as pr
+from firefly_nexus.engine import speaker as sp
 from tests.hmac_fixtures import make_keyring, signed_kwargs
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -266,7 +266,7 @@ class StateFileAndConfig(unittest.TestCase):
 
 class DryRunOnly(unittest.TestCase):
     def test_module_never_spawns_or_connects(self):
-        src = (ROOT / "src" / "firefly_nexus" / "bridge" / "presence.py").read_text(encoding="utf-8")
+        src = (ROOT / "src" / "firefly_nexus" / "engine" / "presence.py").read_text(encoding="utf-8")
         for bad in ("subprocess", "socket", "tmux", "launchctl", "os.kill", "Popen", "--live", ".sock"):
             self.assertFalse(bad in src.split('"""', 2)[2], bad)
 

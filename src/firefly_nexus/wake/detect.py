@@ -8,7 +8,7 @@ import shutil
 from pathlib import Path
 from typing import Any
 
-from firefly_nexus.bridge.discover import HOSTS, load_config_text
+from firefly_nexus.engine.discover import HOSTS, load_config_text
 from firefly_nexus.wake.adapters import expected_cli_binary, platform_cli_mode
 from firefly_nexus.wake.constants import (
     DESKTOP_APPS,

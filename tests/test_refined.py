@@ -13,17 +13,17 @@ from contextlib import redirect_stdout
 from io import StringIO
 from pathlib import Path
 
-from firefly_nexus.bridge.config import BridgeConfig, ConfigError, load_config
-from firefly_nexus.bridge.daemon import AcpSession, Daemon
-from firefly_nexus.bridge.envelope import (
+from firefly_nexus.engine.config import NexusConfig, ConfigError, load_config
+from firefly_nexus.engine.daemon import AcpSession, Daemon
+from firefly_nexus.engine.envelope import (
     KeyFileError,
     generate_key_file,
     load_key,
     sign_text,
     verify_text,
 )
-from firefly_nexus.bridge.permissions import PermissionPolicy, extract_paths, path_inside
-from firefly_nexus.bridge.queue import (
+from firefly_nexus.engine.permissions import PermissionPolicy, extract_paths, path_inside
+from firefly_nexus.engine.queue import (
     CANCELLED,
     DELIVERED,
     TIMED_OUT,
@@ -32,7 +32,7 @@ from firefly_nexus.bridge.queue import (
     OutboxFull,
     TurnTimeout,
 )
-from firefly_nexus.bridge.rpc import JsonRpcConnection
+from firefly_nexus.engine.rpc import JsonRpcConnection
 
 
 class ConfigTests(unittest.TestCase):
@@ -48,7 +48,7 @@ class ConfigTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "cfg.toml"
             path.write_text(
-                "[bridge]\n"
+                "[nexus]\n"
                 'socket_path = "~/.grok/leader-example.sock"\n'
                 'session_id = "sess-example-0001"\n'
                 "live_send = false\n"
@@ -72,14 +72,14 @@ class ConfigTests(unittest.TestCase):
 
     def test_hmac_requires_key_file(self) -> None:
         with self.assertRaises(ConfigError):
-            BridgeConfig(
+            NexusConfig(
                 auth_mode="hmac",
                 session_id="sess-example-0001",
                 socket_path="/tmp/x.sock",
             ).validate()
 
     def test_strip_sandbox_is_opt_in(self) -> None:
-        cfg = BridgeConfig().validate(require_target=False)
+        cfg = NexusConfig().validate(require_target=False)
         self.assertFalse(cfg.strip_grok_sandbox)
 
     def test_unknown_key_rejected(self) -> None:
@@ -385,7 +385,7 @@ class RpcAndDaemonUnitTests(unittest.TestCase):
     def test_daemon_enqueue_refuses_without_live_send(self) -> None:
         state = tempfile.TemporaryDirectory()
         self.addCleanup(state.cleanup)
-        cfg = BridgeConfig(
+        cfg = NexusConfig(
             socket_path="/tmp/does-not-exist.sock",
             session_id="sess-example-0001",
             live_send=False,
@@ -401,7 +401,7 @@ class RpcAndDaemonUnitTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             key_path = Path(tmp) / "k"
             generate_key_file(key_path)
-            cfg = BridgeConfig(
+            cfg = NexusConfig(
                 socket_path="/tmp/x.sock",
                 session_id="sess-example-0001",
                 auth_mode="hmac",
@@ -416,7 +416,7 @@ class RpcAndDaemonUnitTests(unittest.TestCase):
 
 class CliRefinedTests(unittest.TestCase):
     def test_keygen_verify_roundtrip_via_cli(self) -> None:
-        from firefly_nexus.bridge.cli import main
+        from firefly_nexus.engine.cli import main
 
         with tempfile.TemporaryDirectory() as tmp:
             key = Path(tmp) / "k"

@@ -13,10 +13,10 @@ from unittest import mock
 
 import pytest
 
-from firefly_nexus.bridge import presence as pr
-from firefly_nexus.bridge import speaker as sp
-from firefly_nexus.bridge.presence_nonces import nonce_transaction
-from firefly_nexus.bridge.queue import Outbox
+from firefly_nexus.engine import presence as pr
+from firefly_nexus.engine import speaker as sp
+from firefly_nexus.engine.presence_nonces import nonce_transaction
+from firefly_nexus.engine.queue import Outbox
 from tests.hmac_fixtures import SIG_TS, make_keyring, signed_body
 
 NOW = float(SIG_TS)
@@ -247,7 +247,7 @@ def test_unsafe_nonce_store_fails_closed_without_overwrite(channel, fault):
 
 
 def test_nonce_save_failure_cannot_return_wake(channel):
-    with mock.patch('firefly_nexus.bridge.presence_nonces.os.replace', side_effect=OSError('disk full')):
+    with mock.patch('firefly_nexus.engine.presence_nonces.os.replace', side_effect=OSError('disk full')):
         d = decide(channel)
     assert (d.action, d.reason) == (sp.GATED_NON_VIP, 'nonce_store_error')
     assert list(channel[2].parent.glob('*.tmp')) == []
@@ -286,7 +286,7 @@ def test_queue_gated_non_vip_turn_goes_to_inbox(channel):
 
 def test_busy_refused_after_wake_releases_nonce_so_retry_is_delivered(channel):
     """#17: BusyRefused means nothing was sent, so the grant is given back and the retry wakes."""
-    from firefly_nexus.bridge.queue import BusyRefused
+    from firefly_nexus.engine.queue import BusyRefused
 
     ring, _, path = channel
     body = signed_body(ring, 'agent-a')
@@ -371,7 +371,7 @@ def test_queue_and_knock_share_the_default_ledger(channel, tmp_path):
 
 
 def test_oversized_ledger_fails_closed_without_overwrite(channel):
-    from firefly_nexus.bridge import presence_nonces as pn
+    from firefly_nexus.engine import presence_nonces as pn
 
     _, _, path = channel
     path.write_bytes(b' ' * (pn.MAX_LEDGER_BYTES + 1))
@@ -405,7 +405,7 @@ def test_presence_errors_are_not_reported_as_ledger_errors(channel):
 
 
 def test_ledger_key_is_alias_independent_base_name():
-    from firefly_nexus.bridge.presence_nonces import ledger_key
+    from firefly_nexus.engine.presence_nonces import ledger_key
 
     assert ledger_key('agent-a', 'ab') == ledger_key('agent-a[x]', 'ab') == 'agent-a\nab'
     sp.use_config(ROOT / 'examples/config.example.toml')

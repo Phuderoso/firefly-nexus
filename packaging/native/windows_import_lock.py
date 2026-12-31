@@ -6,13 +6,13 @@ import tempfile
 from pathlib import Path
 
 import firefly_nexus
-import firefly_nexus.bridge.cli
-import firefly_nexus.bridge.filelock
-import firefly_nexus.bridge.ledger
-import firefly_nexus.bridge.local_mcp
+import firefly_nexus.engine.cli
+import firefly_nexus.engine.filelock
+import firefly_nexus.engine.ledger
+import firefly_nexus.engine.local_mcp
 import firefly_nexus.cli
-from firefly_nexus.bridge.filelock import LOCK_EX, LOCK_UN, flock
-from firefly_nexus.bridge.local_mcp import LocalMCP
+from firefly_nexus.engine.filelock import LOCK_EX, LOCK_UN, flock
+from firefly_nexus.engine.local_mcp import LocalMCP
 
 
 def main() -> int:

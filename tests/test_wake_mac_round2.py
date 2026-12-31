@@ -6,7 +6,7 @@ import json
 import stat
 from pathlib import Path
 
-from firefly_nexus.bridge.local_mcp import _wake_home_from_mailbox
+from firefly_nexus.engine.local_mcp import _wake_home_from_mailbox
 from firefly_nexus.wake.adapters import CliAdapter
 from firefly_nexus.wake.desktop import macos_dialog_script, system_dialog_blocks
 from firefly_nexus.wake.headless import prepare_headless

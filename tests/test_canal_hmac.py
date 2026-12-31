@@ -1,4 +1,4 @@
-"""Canal HMAC (channel-sig v=1) in firefly_nexus.bridge.speaker + owner-wake hardening.
+"""Canal HMAC (channel-sig v=1) in firefly_nexus.engine.speaker + owner-wake hardening.
 
 Point 1: channel-gh signs canal comments with the speaker SIG_LINE and verifies with the
          config keyring. Point 4: a forged owner claim (no / bad / wrong-signer signature) never
@@ -19,7 +19,7 @@ from pathlib import Path
 
 import pytest
 
-from firefly_nexus.bridge import speaker as sp
+from firefly_nexus.engine import speaker as sp
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts" / "channel-gh"
@@ -186,7 +186,7 @@ def test_owner_comes_from_config_not_code(tmp_path: Path) -> None:
     # ...but the strict default (R3) closes it anyway: no verified signature, no wake
     d = sp.wake_gate(OWNER, own_aliases=PEERB, roster=["agent-c", OWNER], owners=sp.load_owner(cfg))
     assert (d.action, d.reason) == (sp.GATED_NON_VIP, "signature_required")
-    for rel in ("src/firefly_nexus/bridge/speaker.py", "scripts/channel-gh"):
+    for rel in ("src/firefly_nexus/engine/speaker.py", "scripts/channel-gh"):
         text = (ROOT / rel).read_text(encoding="utf-8")
         assert "VIP_SENDERS" not in text
 

@@ -12,9 +12,9 @@ from pathlib import Path
 
 import pytest
 
-from firefly_nexus.bridge import __version__, discover, local_mcp
-from firefly_nexus.bridge.cli import main
-from firefly_nexus.bridge.local_mcp import LocalMCP
+from firefly_nexus.engine import __version__, discover, local_mcp
+from firefly_nexus.engine.cli import main
+from firefly_nexus.engine.local_mcp import LocalMCP
 
 ROOT = Path(__file__).resolve().parents[1]
 EXISTING = ["find_agent", "list_participants", "update_profile", "send_message", "read_messages", "mark_read", "mailbox_status"]
@@ -56,13 +56,13 @@ def test_cli_prog_is_hyphenated(capsys):
 
 
 def test_module_version_subprocess():
-    out = subprocess.run([sys.executable, "-m", "firefly_nexus.bridge", "-V"], capture_output=True, text=True, cwd=ROOT)
+    out = subprocess.run([sys.executable, "-m", "firefly_nexus.engine", "-V"], capture_output=True, text=True, cwd=ROOT)
     assert out.returncode == 0 and out.stdout.strip() == "firefly-nexus 0.4.0"
 
 
 def test_nexus_entry_point_and_homepage():
     proj = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]
-    assert proj["entry-points"]["firefly_nexus.services"] == {"bridge": "firefly_nexus.bridge.cli:main"}
+    assert proj["entry-points"]["firefly_nexus.services"] == {"nexus": "firefly_nexus.engine.cli:main"}
     assert proj["urls"]["Homepage"] == "https://firefly-nexus.limeprime.online"
     readme = (ROOT / "README.md").read_text()
     assert "https://firefly-nexus.limeprime.online" in readme and "pipx install firefly-nexus" in readme
@@ -157,7 +157,7 @@ def test_verify_envelope_tool(pair):
 
 
 def test_verify_envelope_msgsig_text(pair, tmp_path, monkeypatch):
-    from firefly_nexus.bridge.envelope import generate_key_file, load_key, sign_text
+    from firefly_nexus.engine.envelope import generate_key_file, load_key, sign_text
 
     _, alice, _ = pair
     kf = generate_key_file(tmp_path / "k" / "hmac.key")

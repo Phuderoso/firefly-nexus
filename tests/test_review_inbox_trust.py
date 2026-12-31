@@ -87,7 +87,7 @@ def test_legacy_flag_never_trusts_an_invalid_signature(ring) -> None:
 def test_no_keyring_is_read_only_semantics_not_a_wake(tmp_path: Path) -> None:
     """No keyring: inbox --wait/--mark-read keep the pre-HMAC READ behaviour, but the wake gate
     (speaker.gate_comment, what wake_watch calls) still grants nothing to unsigned text."""
-    from firefly_nexus.bridge import speaker as sp
+    from firefly_nexus.engine import speaker as sp
     c = _c(1, "para: peerb\n\nacorda\n\n— agent-c\n")
     assert [i["id"] for i in tg.trusted_inbox(tg.addressed_inbox([c], ["peerb"], None, keyring=None),
                                               keyring=None, legacy_unsigned=False)] == [1]

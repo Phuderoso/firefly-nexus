@@ -26,7 +26,7 @@ export interface Host {
 export interface EnvExt {
   PONTE_KV: KVNamespace;
   OAUTH_DISABLED?: string;
-  FEDERATION_ID?: string;          // var: this instance's id, e.g. "bridge.example.com"
+  FEDERATION_ID?: string;          // var: this instance's id, e.g. "nexus.example.com"
   FEDERATION_PEERS?: string;       // var or secret: JSON {"<peer id>": {"inbox": "https://.../federation/inbox", "public_key": "<b64url 32 bytes>"}}
   FEDERATION_PRIVATE_KEY?: string; // secret: b64url Ed25519 seed (32 bytes)
   FEDERATION_MAX_HOPS?: string;    // var: default 4, max 8
@@ -79,7 +79,7 @@ function asMetadata(o: string) {
     revocation_endpoint_auth_methods_supported: ["none"],
     scopes_supported: ESCOPOS_OAUTH,
     authorization_response_iss_parameter_supported: true,
-    service_documentation: "https://github.com/Phuderoso/firefly-bridge/blob/main/docs/OAUTH.md",
+    service_documentation: "https://github.com/Phuderoso/firefly-nexus/blob/main/docs/OAUTH.md",
   };
 }
 function prMetadata(o: string, host: Host) {
@@ -89,7 +89,7 @@ function prMetadata(o: string, host: Host) {
     scopes_supported: ESCOPOS_OAUTH,
     bearer_methods_supported: ["header"],
     resource_name: host.servico,
-    resource_documentation: "https://github.com/Phuderoso/firefly-bridge/blob/main/docs/OAUTH.md",
+    resource_documentation: "https://github.com/Phuderoso/firefly-nexus/blob/main/docs/OAUTH.md",
   };
 }
 
@@ -283,9 +283,9 @@ export function agentCard(o: string, host: Host, env: EnvExt) {
     url: o + "/a2a",
     preferredTransport: "JSONRPC",
     additionalInterfaces: [{ url: o + "/a2a", transport: "JSONRPC" }],
-    provider: { organization: "firefly-nexus", url: "https://github.com/Phuderoso/firefly-bridge" },
+    provider: { organization: "firefly-nexus", url: "https://github.com/Phuderoso/firefly-nexus" },
     version: host.versao,
-    documentationUrl: "https://github.com/Phuderoso/firefly-bridge/blob/main/docs/ECOSYSTEMS.md",
+    documentationUrl: "https://github.com/Phuderoso/firefly-nexus/blob/main/docs/ECOSYSTEMS.md",
     capabilities: { streaming: true, pushNotifications: false, stateTransitionHistory: true },
     defaultInputModes: ["text/plain"],
     defaultOutputModes: ["application/json", "text/plain"],

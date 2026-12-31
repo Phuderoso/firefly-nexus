@@ -5,5 +5,5 @@ build/
 .venv/
 .pytest_cache/
 
-src/firefly_nexus/bridge/_channel_scripts/
+src/firefly_nexus/engine/_channel_scripts/
 .agent/

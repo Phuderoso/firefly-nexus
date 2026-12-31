@@ -19,7 +19,7 @@ from pathlib import Path
 
 import pytest
 
-from firefly_nexus.bridge import discover
+from firefly_nexus.engine import discover
 
 EXE = "/abs/venv/bin/firefly-nexus"
 SECRET = "sk-super-secret-value-do-not-print-0092"
@@ -122,7 +122,7 @@ def test_detection_reads_only_server_names(home, capsys):
 
 def test_dry_run_changes_nothing(home, capsys):
     before = {p: p.read_bytes() for p in home.rglob("*") if p.is_file()}
-    from firefly_nexus.bridge.cli import main
+    from firefly_nexus.engine.cli import main
     assert main(["discover", "--home", str(home)]) == 0
     assert main(["discover", "--home", str(home), "--json"]) == 0
     out = capsys.readouterr().out
@@ -228,9 +228,9 @@ def test_toml_path_with_quotes_and_backslashes(tmp_path, monkeypatch):
 
 
 def test_toml_mailbox_env(home):
-    discover.apply(home, yes=True, mailbox_url="https://bridge.example.workers.dev")
+    discover.apply(home, yes=True, mailbox_url="https://nexus.example.workers.dev")
     c = tomllib.loads((home / ".codex/config.toml").read_text())
-    assert c["mcp_servers"]["nexus"]["env"] == {"FIREFLY_NEXUS_MAILBOX_URL": "https://bridge.example.workers.dev",
+    assert c["mcp_servers"]["nexus"]["env"] == {"FIREFLY_NEXUS_MAILBOX_URL": "https://nexus.example.workers.dev",
                                                        "FIREFLY_NEXUS_AGENT": "codex"}
 
 
@@ -433,7 +433,7 @@ def test_jsonc_insert_refuses_non_object_parent():
 
 
 def test_version_is_092():
-    from firefly_nexus.bridge import __version__
+    from firefly_nexus.engine import __version__
     assert __version__ == "0.4.0"
 
 # FIR-150 review follow-up: symlinks already wired or not valid are reported as skipped too.

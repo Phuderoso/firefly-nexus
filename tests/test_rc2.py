@@ -8,10 +8,10 @@ from unittest.mock import patch
 import pytest
 from test_v030 import Peer, permission, ready
 
-from firefly_nexus.bridge.config import BridgeConfig, ConfigError, load_config
-from firefly_nexus.bridge.daemon import Daemon
-from firefly_nexus.bridge.privacy import redact_text
-from firefly_nexus.bridge.recovery import HistoryReply, RecoveryUnavailable, UnavailableChatHistory
+from firefly_nexus.engine.config import NexusConfig, ConfigError, load_config
+from firefly_nexus.engine.daemon import Daemon
+from firefly_nexus.engine.privacy import redact_text
+from firefly_nexus.engine.recovery import HistoryReply, RecoveryUnavailable, UnavailableChatHistory
 
 
 @pytest.fixture
@@ -37,7 +37,7 @@ def make_broker(tmp_path):
                 post_turn_interval_s=0,
                 target_interval_s=0,
             )
-        cfg = saved or BridgeConfig(**{**values, **overrides})
+        cfg = saved or NexusConfig(**{**values, **overrides})
         d = Daemon(cfg)
         d.session.conn = Peer(d.session)
         ready(d.session)
@@ -94,7 +94,7 @@ class ProvenSyntheticHistory:
 
 
 def test_public_defaults_and_one_line_sender_config(tmp_path):
-    cfg = BridgeConfig().validate(require_target=False)
+    cfg = NexusConfig().validate(require_target=False)
     assert [cfg.permission_mode_for(s) for s in ("agent-a", "agent-b", "agent-c")] == ["pending"] * 3
     path = tmp_path / "one-line.toml"
     path.write_text('agent_a_permission_mode="allow_all_own_turns"\n')
@@ -109,7 +109,7 @@ def test_public_defaults_and_one_line_sender_config(tmp_path):
 
 def test_legacy_global_autoapproval_is_rejected_not_inherited():
     with pytest.raises(ConfigError, match="per_sender"):
-        BridgeConfig(permission_mode="allow_all").validate(require_target=False)
+        NexusConfig(permission_mode="allow_all").validate(require_target=False)
 
 
 def test_mixed_profiles_share_broker_without_policy_leak(make_broker, capsys):
@@ -166,13 +166,13 @@ def test_deployment_example_is_pending_and_offline(make_broker, capsys):
 def test_custom_agent_stays_pending_until_override(tmp_path):
     path = tmp_path / "agents.toml"
     path.write_text(
-        "[bridge]\n"
+        "[nexus]\n"
         'agents = ["role-1"]\n'
         'sender = "role-1"\n'
         'prefix = "role-1: "\n'
         'ipc_principal = "role-1"\n'
         "\n"
-        "[bridge.permission_mode_overrides]\n"
+        "[nexus.permission_mode_overrides]\n"
         'role-1 = "pending"\n',
         encoding="utf-8",
     )
@@ -205,7 +205,7 @@ def test_reply_recovers_after_captured_text_redaction_failure(make_broker):
             raise ValueError("synthetic redactor failure")
         return actual_redact(text)
 
-    with patch("firefly_nexus.bridge.privacy.redact_text", side_effect=fails_only_on_capture):
+    with patch("firefly_nexus.engine.privacy.redact_text", side_effect=fails_only_on_capture):
         assert d.pump_once().state == "delivered"
     r = d.receipt("agent-a", "message-1")
     assert r["reply_verified"] is True
@@ -276,7 +276,7 @@ def test_redactor_failure_preserves_ids_terminal_and_claim_after_restart(make_br
     begin(d)
     chunk(d.session, "private captured output")
     d.session.conn.finish()
-    with patch("firefly_nexus.bridge.privacy.redact_text", side_effect=ValueError("synthetic")):
+    with patch("firefly_nexus.engine.privacy.redact_text", side_effect=ValueError("synthetic")):
         assert d.pump_once().state == "delivered"
         r = d.receipt("agent-a", "message-1")
         assert r["message_id"] == "message-1"
@@ -316,7 +316,7 @@ def test_old_rc1_marker_receipt_is_reconstructed_from_typed_columns(make_broker)
                 ),
             ),
         )
-    with patch("firefly_nexus.bridge.privacy.redact_text", side_effect=ValueError("synthetic")):
+    with patch("firefly_nexus.engine.privacy.redact_text", side_effect=ValueError("synthetic")):
         r = d.receipt("agent-a", "message-1")
     assert r["message_id"] == "message-1"
     assert r["queue_state"] == "delivered"
@@ -377,7 +377,7 @@ def test_ttl_equals_sender_cooldown_is_eligible_at_boundary(make_broker):
 )
 def test_incompatible_ttl_cooldown_config_is_refused(values):
     with pytest.raises(ConfigError):
-        BridgeConfig(**values).validate(require_target=False)
+        NexusConfig(**values).validate(require_target=False)
 
 
 def test_legacy_global_field_is_per_sender_floor_not_cross_sender_timer(make_broker):
@@ -420,7 +420,7 @@ def test_already_redacted_reply_is_not_reparsed_as_free_text(make_broker):
     chunk(d.session, "hello token=private-fixture")
     d.session.conn.finish()
     d.pump_once()
-    with patch("firefly_nexus.bridge.privacy.redact_text", side_effect=ValueError("later failure")):
+    with patch("firefly_nexus.engine.privacy.redact_text", side_effect=ValueError("later failure")):
         r = d.receipt("agent-a", "message-1")
     assert r["reply_redacted"] == "hello [REDACTED]"
     assert r["reply_verified"]
@@ -429,7 +429,7 @@ def test_already_redacted_reply_is_not_reparsed_as_free_text(make_broker):
 
 
 def test_standalone_session_also_rejects_legacy_global_approval():
-    from firefly_nexus.bridge.daemon import AcpSession
+    from firefly_nexus.engine.daemon import AcpSession
 
     with pytest.raises(ConfigError, match="per_sender"):
-        AcpSession(BridgeConfig(permission_mode="allow_all"))
+        AcpSession(NexusConfig(permission_mode="allow_all"))

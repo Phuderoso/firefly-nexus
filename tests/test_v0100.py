@@ -11,12 +11,12 @@ from pathlib import Path
 
 import pytest
 
-from firefly_nexus.bridge import __version__
-from firefly_nexus.bridge.cli import main
-from firefly_nexus.bridge.join import JoinError, join_bridge, parse_invite
-from firefly_nexus.bridge.mailbox import MailboxClient
-from firefly_nexus.bridge.watch import load_seen, poll_once, run_hook, save_seen, systemd_unit, watch_loop
-from firefly_nexus.bridge.webhook import WebhookUrlError, validate_webhook_url
+from firefly_nexus.engine import __version__
+from firefly_nexus.engine.cli import main
+from firefly_nexus.engine.join import JoinError, join_nexus, parse_invite
+from firefly_nexus.engine.mailbox import MailboxClient
+from firefly_nexus.engine.watch import load_seen, poll_once, run_hook, save_seen, systemd_unit, watch_loop
+from firefly_nexus.engine.webhook import WebhookUrlError, validate_webhook_url
 
 TOKEN = "T" * 43
 INVITE = "C" * 43
@@ -52,9 +52,9 @@ def test_ssrf_https_public_ok():
 
 
 def test_parse_invite_url_and_code():
-    mcp, code = parse_invite("https://bridge.example/resgatar?codigo=" + INVITE)
-    assert mcp == "https://bridge.example/mcp" and code == INVITE
-    mcp, code = parse_invite(INVITE, url="https://bridge.example/mcp")
+    mcp, code = parse_invite("https://nexus.example/resgatar?codigo=" + INVITE)
+    assert mcp == "https://nexus.example/mcp" and code == INVITE
+    mcp, code = parse_invite(INVITE, url="https://nexus.example/mcp")
     assert code == INVITE
     with pytest.raises(JoinError):
         parse_invite(INVITE)
@@ -192,7 +192,7 @@ def test_join_writes_0600_token_and_never_prints_it(fake, tmp_path, capsys):
 
 def test_join_api_refuses_leaking_token(fake, tmp_path):
     token_file = tmp_path / "t.token"
-    out = join_bridge(fake.url.replace("/mcp", "") + "/?code=" + INVITE, token_file=str(token_file))
+    out = join_nexus(fake.url.replace("/mcp", "") + "/?code=" + INVITE, token_file=str(token_file))
     assert TOKEN not in json.dumps(out)
     assert stat.S_IMODE(Path(out["token_file"]).stat().st_mode) == 0o600
 
@@ -295,7 +295,7 @@ def test_systemd_and_launchd_reference_token_file_not_secret(tmp_path, capsys):
         [
             "watch",
             "--url",
-            "https://bridge.example/mcp",
+            "https://nexus.example/mcp",
             "--token-file",
             str(token),
             "--print-systemd",
@@ -311,7 +311,7 @@ def test_systemd_and_launchd_reference_token_file_not_secret(tmp_path, capsys):
         [
             "watch",
             "--url",
-            "https://bridge.example/mcp",
+            "https://nexus.example/mcp",
             "--token-file",
             str(token),
             "--install-launchd",
@@ -347,6 +347,6 @@ def test_save_seen_roundtrip(tmp_path):
 
 
 def test_systemd_unit_helper():
-    text = systemd_unit(url="https://bridge.example/mcp", token_file="/tmp/mailbox.token")
+    text = systemd_unit(url="https://nexus.example/mcp", token_file="/tmp/mailbox.token")
     assert "--token-file /tmp/mailbox.token" in text
     assert TOKEN not in text

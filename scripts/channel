@@ -19,21 +19,21 @@ fi
 export PYTHONPATH="${PACKAGE_DIR}/src:${PACKAGE_DIR}${PYTHONPATH:+:$PYTHONPATH}"
 
 if [[ $# -eq 0 ]]; then
-  exec "$PY" -m firefly_nexus.bridge channel --help
+  exec "$PY" -m firefly_nexus.engine channel --help
 fi
 
 case "$1" in
   watch-wake|doctor|status|preflight|mac-preflight|send|prepare|enqueue|cancel|receipt|control|keygen|verify|daemon)
     subcmd="$1"
     shift
-    exec "$PY" -m firefly_nexus.bridge "$subcmd" "$@"
+    exec "$PY" -m firefly_nexus.engine "$subcmd" "$@"
     ;;
   --*)
-    exec "$PY" -m firefly_nexus.bridge channel "$@"
+    exec "$PY" -m firefly_nexus.engine channel "$@"
     ;;
   *)
     text="$1"
     shift
-    exec "$PY" -m firefly_nexus.bridge channel --text "$text" "$@"
+    exec "$PY" -m firefly_nexus.engine channel --text "$text" "$@"
     ;;
 esac

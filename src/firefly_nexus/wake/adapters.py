@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
-from firefly_nexus.bridge.webhook import WebhookUrlError, validate_webhook_url
+from firefly_nexus.engine.webhook import WebhookUrlError, validate_webhook_url
 from firefly_nexus.wake.constants import (
     CLI_BINARIES,
     FIXED_NUDGE,

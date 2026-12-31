@@ -11,9 +11,9 @@ to outside services:
 | OpenAPI 3.1 REST | GET /openapi.json, /v1/* | ChatGPT Custom GPT Actions, Copilot Studio REST connectors, any HTTP tool runner |
 
 For model APIs that only do function calling (Kimi, DeepSeek, Qwen, Mistral, xAI, OpenRouter,
-Groq), firefly_nexus.bridge.tool_schemas converts the MCP tools into OpenAI, Anthropic and Gemini tool
+Groq), firefly_nexus.engine.tool_schemas converts the MCP tools into OpenAI, Anthropic and Gemini tool
 formats and runs the model's tool calls back through MCP
-(examples/ecosystems/openai-compatible/bridge.py).
+(examples/ecosystems/openai-compatible/tools.py).
 
 This was built from a working setup: the project director, Firefly (Grok Bot) and Aura (on Muse) work across
 platforms through one of these mailboxes every day. 0.8.0 opens the same door to every platform
@@ -31,10 +31,10 @@ below.
 | OpenAI Responses API, Agents SDK | mcp tool / MCPServerStreamableHttp | openai/*.py | MCP handshake, Responses function_call shape |
 | Gemini CLI | settings.json httpUrl, OAuth via /mcp auth | gemini/settings.json | MCP 2025-06-18, localhost DCR |
 | Google ADK | RemoteA2aAgent (agent card) or McpToolset | gemini/adk_a2a_client.py | A2A card, message/send, tasks/*, SSE; Gemini function declarations |
-| Kimi (Moonshot) | OpenAI-compatible tools via bridge.py | openai-compatible/ | OpenAI tool schema + tool_calls roundtrip |
-| DeepSeek | OpenAI-compatible tools via bridge.py | openai-compatible/ | same |
-| Qwen (DashScope, Qwen-Agent) | bridge.py, or Qwen-Agent mcpServers streamable-http | qwen/, openai-compatible/ | same + MCP |
-| Mistral (Le Chat, Agents API) | Le Chat custom MCP connector; API via bridge.py | openai-compatible/ | 9-character tool_call id shape |
+| Kimi (Moonshot) | OpenAI-compatible tools via tools.py | openai-compatible/ | OpenAI tool schema + tool_calls roundtrip |
+| DeepSeek | OpenAI-compatible tools via tools.py | openai-compatible/ | same |
+| Qwen (DashScope, Qwen-Agent) | tools.py, or Qwen-Agent mcpServers streamable-http | qwen/, openai-compatible/ | same + MCP |
+| Mistral (Le Chat, Agents API) | Le Chat custom MCP connector; API via tools.py | openai-compatible/ | 9-character tool_call id shape |
 | xAI Grok API, Grok Bot, Muse, OpenClaw | Remote MCP (bearer) | grok/ | MCP 2025-03-26 |
 | Cursor | mcp.json url (OAuth with a cursor:// redirect) | ides/cursor-mcp.json | MCP, private-use-scheme DCR |
 | VS Code / GitHub Copilot | .vscode/mcp.json type http (OAuth) | ides/vscode-mcp.json | MCP, loopback DCR |
@@ -46,7 +46,7 @@ below.
 
 ## Simulation results (2026-12-16, 0.8.0, wrangler dev 4.171)
 
-    python -m firefly_nexus.bridge.simulate --start --worker-dir deploy/cloudflare \
+    python -m firefly_nexus.engine.simulate --start --worker-dir deploy/cloudflare \
         --live examples/ecosystems/live-toolcalls-2026-12-16.json --report report.json
 
 136 of 136 checks passed (full report: examples/ecosystems/sim-report-2026-12-16.json):
@@ -88,7 +88,7 @@ in places, so they were used as a checklist, not as facts. What changed in 0.8.0
   (all properties required, optionals nullable) and Gemini's OpenAPI subset (upper-case types,
   string enums).
 - Mistral tool_call ids are 9 alphanumeric characters and must be echoed back unchanged
-  (bridge.py passes ids through untouched).
+  (tools.py passes ids through untouched).
 - Clients that probe /.well-known/oauth-authorization-server/mcp (path insertion) get the same
   metadata.
 

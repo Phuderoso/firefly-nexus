@@ -21,7 +21,7 @@ from firefly_nexus import resilience
 
 PLATFORMS = ("macos", "linux", "windows")
 LABEL = "online.firefly-nexus.service"
-DEFAULT_ARGS = ("bridge", "watch")
+DEFAULT_ARGS = ("nexus", "watch")
 FILENAMES = {
     "macos": LABEL + ".plist",
     "linux": "firefly-nexus.service",
