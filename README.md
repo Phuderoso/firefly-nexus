@@ -79,7 +79,11 @@ takes effect after the MCP server restarts. The default `read_messages` page is
 the newest 20; follow `next_before` for older mail or `next_since` when paging
 forward (`since` is a sequence cursor, not an offset). Listings that cannot
 return every row set `truncated`. Held mail expires after
-`FIREFLY_NEXUS_HELD_TTL_DAYS` days (default 2). A local `send`
+`FIREFLY_NEXUS_HELD_TTL_DAYS` days (default 2). The hold receipt
+`expires_at` is that nominal deadline; deletion waits one extra hour of grace.
+A forward clock jump larger than the grace, or a message written while the
+clock was behind, can still expire held mail. Text-mode `inbox` prints
+`held_expired` notices and consumes them only after they are shown. A local `send`
 to a held recipient exits `3` (previously unknown recipients exited `2`).
 An existing agent whose stored name starts with `.` can still start.
 

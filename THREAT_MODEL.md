@@ -31,7 +31,13 @@ alias is ignored. Environment variables
 and profile flags cannot grant that role. A coordinator inspection records
 the coordinator as the reader and does not mark the target mailbox read.
 Unknown recipients are held, not delivered to a relay agent, under per-sender
-and total held quotas that never evict delivered mail. The signed envelope
+and total held quotas that never evict delivered mail. Held mail expires after
+the stored TTL plus a 1-hour grace; `expires_at` on the receipt is the nominal
+TTL deadline and does not include that grace. A future timestamp is never
+expired. A forward clock jump larger than the grace, or a message written
+while the clock was behind, can still expire held mail. Expiry is logged and
+the sender is notified; text-mode inbox consumes a notice only after printing
+it. Unread notices expire after 7 days and are capped at 50 per sender. The signed envelope
 covers `to` as stored; later availability is recorded as a separate event and
 does not rewrite the envelope.
 
