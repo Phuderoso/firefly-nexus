@@ -143,7 +143,7 @@ def test_m1_cursor_does_not_duplicate_default_page(tmp_path):
     alice, bob = LocalMCP(d, "alice"), LocalMCP(d, "bob")
     call(bob, "update_profile", {"role": "peer"})
     ids = [call(alice, "send_message", {"to": "bob", "body": f"m{i}"})[0]["id"] for i in range(25)]
-    first, _ = call(bob, "read_messages", {"include_read": True})
+    first, _ = call(bob, "read_messages", {"include_read": True, "since": 0})
     assert first["truncated"] is True
     rest, _ = call(bob, "read_messages", {"include_read": True, "since": first["next_since"]})
     first_ids = [m["id"] for m in first["messages"]]

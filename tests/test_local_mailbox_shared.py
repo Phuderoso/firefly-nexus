@@ -186,10 +186,11 @@ def test_read_messages_never_silently_truncates(tmp_path):
     assert page["total"] == MAX_READ + 5
     assert len(page["messages"]) == MAX_READ
     assert page["truncated"] is True
-    assert page["next_since"] == MAX_READ
-    first_ids = [m["id"] for m in page["messages"]]
-    collected = list(first_ids)
-    since = page["next_since"]
+    assert "next_before" in page
+    newest_ids = [m["id"] for m in page["messages"]]
+    assert newest_ids == ids[-MAX_READ:]
+    collected = []
+    since = 0
     while True:
         chunk, err = call(bob, "read_messages", {"include_read": True, "since": since, "limit": MAX_READ})
         assert not err

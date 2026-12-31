@@ -70,7 +70,7 @@ MAX_QUERY, MAX_LIST, MAX_BODY, MAX_SUBJECT, MAX_READ = 64, 50, 2000, 120, 20
 MAX_FIND = 10
 MAX_READ_LIMIT = 100
 MAX_MESSAGES = 2000
-MAX_HELD_PER_SENDER = 50
+MAX_HELD_PER_SENDER = 20
 MAX_HELD_TOTAL = 200
 MAX_OPERATORS_BYTES = 4096
 HELD_HINT = (
@@ -251,11 +251,13 @@ def is_database_path(path: Path) -> bool:
     return path.name.lower().endswith(DB_SUFFIXES)
 
 
-def validate_name(name: str) -> str:
+def validate_name(name: str, *, allow_leading_dot: bool = False) -> str:
     name = clean_line(name) if isinstance(name, str) else ""
     if not RE_NAME.match(name):
         raise ToolError("invalid name (2-64 letters, digits, space, _ - . [ ]).")
-    if name in {".", ".."} or ".." in name or "/" in name or "\\" in name or name.startswith("."):
+    if name in {".", ".."} or ".." in name or "/" in name or "\\" in name:
+        raise ToolError("invalid name (2-64 letters, digits, space, _ - . [ ]).")
+    if name.startswith(".") and not allow_leading_dot:
         raise ToolError("invalid name (2-64 letters, digits, space, _ - . [ ]).")
     if looks_sensitive(name):
         raise ToolError("name looks like a secret, path, URL, e-mail or phone.")
@@ -518,6 +520,9 @@ class LocalStore:
         data.setdefault("participants", {})
         data.setdefault("messages", [])
         data.setdefault("events", [])
+        dirty = _sanitize_aliases(data) or _assign_message_seq(data)
+        if dirty:
+            data["_dirty"] = True
         return data
 
     def save(self, data: dict[str, Any]) -> None:
@@ -541,14 +546,18 @@ class LocalStore:
     def transaction(self) -> Iterator[dict[str, Any]]:
         with self.locked(True):
             data = self.load()
+            dirty = bool(data.pop("_dirty", False))
             before = json.dumps(data, sort_keys=True)
             yield data
-            if json.dumps(data, sort_keys=True) != before:
+            data.pop("_dirty", None)
+            if dirty or json.dumps(data, sort_keys=True) != before:
                 self.save(data)
 
     def snapshot(self) -> dict[str, Any]:
         with self.locked(False):
-            return self.load()
+            data = self.load()
+            data.pop("_dirty", None)
+            return data
 
 
 # ---------------------------------------------------------------- directory logic
@@ -585,6 +594,64 @@ def _collision(
             if any(handle_key(o) == alias_key for o in p.get("aliases", [])):
                 return f"alias '{a}' already belongs to {n}"
     return None
+
+
+def _sanitize_aliases(data: dict[str, Any]) -> bool:
+    """Drop stored aliases that collide under normalize_handle. Canonical names win."""
+    parts = data.get("participants") or {}
+    claimed: dict[str, str] = {}
+    changed = False
+    for name in parts:
+        if isinstance(name, str) and name:
+            claimed[handle_key(name)] = name
+    for name, profile in parts.items():
+        if not isinstance(profile, dict):
+            continue
+        kept: list[str] = []
+        for alias in profile.get("aliases") or []:
+            if not isinstance(alias, str) or not alias:
+                continue
+            key = handle_key(alias)
+            owner = claimed.get(key)
+            if owner and owner != name:
+                print(
+                    "firefly-nexus mcp: ignoring colliding alias "
+                    + alias[:MAX_ALIAS]
+                    + " of "
+                    + str(name)[:MAX_NAME],
+                    file=sys.stderr,
+                )
+                changed = True
+                continue
+            claimed[key] = name
+            kept.append(alias)
+        if kept != list(profile.get("aliases") or []):
+            changed = True
+        if kept:
+            profile["aliases"] = kept
+        else:
+            profile.pop("aliases", None)
+    return changed
+
+
+def _assign_message_seq(data: dict[str, Any]) -> bool:
+    seq = 0
+    changed = False
+    for msg in data.get("messages") or []:
+        if not isinstance(msg, dict):
+            continue
+        current = msg.get("seq")
+        if isinstance(current, int) and not isinstance(current, bool) and current > seq:
+            seq = current
+    for msg in data.get("messages") or []:
+        if not isinstance(msg, dict):
+            continue
+        current = msg.get("seq")
+        if not isinstance(current, int) or isinstance(current, bool) or current < 1:
+            seq += 1
+            msg["seq"] = seq
+            changed = True
+    return changed
 
 
 def _held_recipient_names(messages: list[Any]) -> list[str]:
@@ -695,24 +762,30 @@ def _search(participants: dict[str, Any], q_raw: str) -> tuple[list[tuple[int, s
     return found, top
 
 
-def _read_operators_file(path: Path) -> dict[str, Any] | None:
-    """Read operators.json with the same private-file checks as local.key. Fail closed."""
+def inspect_operators_file(path: Path) -> tuple[dict[str, Any] | None, str]:
+    """Read operators.json with local.key checks. Returns (data, reason)."""
     flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NONBLOCK", 0)
     try:
         fd = os.open(str(path), flags)
     except FileNotFoundError:
-        return None
+        return None, "missing"
     except OSError:
-        return None
+        try:
+            st = os.lstat(path)
+        except OSError:
+            return None, "missing"
+        if stat.S_ISLNK(st.st_mode):
+            return None, "symlink"
+        return None, "not_regular"
     try:
         st = os.fstat(fd)
         if not stat.S_ISREG(st.st_mode):
-            return None
+            return None, "not_regular"
         if os.name == "posix":
             if st.st_mode & 0o077:
-                return None
+                return None, "mode"
             if hasattr(os, "getuid") and st.st_uid != os.getuid():
-                return None
+                return None, "owner"
         chunks: list[bytes] = []
         size = 0
         while size <= MAX_OPERATORS_BYTES:
@@ -722,22 +795,28 @@ def _read_operators_file(path: Path) -> dict[str, Any] | None:
             chunks.append(chunk)
             size += len(chunk)
         if size > MAX_OPERATORS_BYTES:
-            return None
+            return None, "too_large"
         data = json.loads(b"".join(chunks).decode("utf-8"))
     except (OSError, ValueError, UnicodeError):
-        return None
+        return None, "parse"
     finally:
         os.close(fd)
-    return data if isinstance(data, dict) else None
+    if not isinstance(data, dict):
+        return None, "parse"
+    return data, "ok"
 
 
 def load_operators(directory: Path) -> dict[str, Any]:
     """Coordinator / local-operator names from operators.json only (regular 0600 file).
 
     Environment variables are ignored: a process must not grant itself the role.
-    The file is read once at server start.
+    The file is read once at server start. Revoking a coordinator takes effect
+    only after that restart.
     """
-    data = _read_operators_file(directory / OPERATORS_FILE) or {}
+    data, reason = inspect_operators_file(directory / OPERATORS_FILE)
+    if reason not in {"ok", "missing"}:
+        print("firefly-nexus mcp: operators.json rejected (" + reason + ")", file=sys.stderr)
+    data = data or {}
     coordinator = ""
     operators: list[str] = []
     file_coord = data.get("coordinator")
@@ -760,18 +839,29 @@ def load_operators(directory: Path) -> dict[str, Any]:
     return {"coordinator": coordinator, "operators": uniq}
 
 
-def _page_args(args: dict[str, Any], default_limit: int, max_limit: int) -> tuple[int, int]:
-    raw_since = args.get("since", 0)
+def _page_args(args: dict[str, Any], default_limit: int, max_limit: int) -> tuple[int | None, int | None, int]:
+    raw_since = args.get("since")
+    since: int | None
     if raw_since is None:
-        raw_since = 0
-    if not isinstance(raw_since, int) or isinstance(raw_since, bool) or raw_since < 0:
+        since = None
+    elif isinstance(raw_since, int) and not isinstance(raw_since, bool) and raw_since >= 0:
+        since = raw_since
+    else:
         raise ToolError("since must be an integer >= 0.")
+    raw_before = args.get("before")
+    before: int | None
+    if raw_before is None:
+        before = None
+    elif isinstance(raw_before, int) and not isinstance(raw_before, bool) and raw_before >= 0:
+        before = raw_before
+    else:
+        raise ToolError("before must be an integer >= 0.")
     raw_limit = args.get("limit", default_limit)
     if raw_limit is None:
         raw_limit = default_limit
     if not isinstance(raw_limit, int) or isinstance(raw_limit, bool) or raw_limit < 1:
         raise ToolError("limit must be an integer >= 1.")
-    return raw_since, min(raw_limit, max_limit)
+    return since, before, min(raw_limit, max_limit)
 
 
 def _as_name(args: dict[str, Any]) -> str | None:
@@ -790,10 +880,16 @@ class LocalMCP:
 
     def __init__(self, directory: str | Path | None = None, agent: str | None = None):
         self.store = LocalStore(directory)
-        self.agent = validate_name(agent or os.environ.get("FIREFLY_NEXUS_AGENT") or DEFAULT_AGENT)
+        self.agent = validate_name(
+            agent or os.environ.get("FIREFLY_NEXUS_AGENT") or DEFAULT_AGENT,
+            allow_leading_dot=True,
+        )
         self._key = load_or_create_key(self.store.dir)
         self.key_id = _key_id(self._key)
         self._ops = load_operators(self.store.dir)
+        _ops_data, self._ops_reason = inspect_operators_file(self.store.dir / OPERATORS_FILE)
+        with self.store.transaction():
+            pass
 
     # -- self registration / presence
     def _record_event(self, data: dict[str, Any], event: dict[str, Any]) -> None:
@@ -949,7 +1045,27 @@ class LocalMCP:
                 continue
             if include_read or not self._is_read_for(msg, reader, parts):
                 mine.append(msg)
+        mine.sort(key=lambda m: (int(m.get("seq") or 0), str(m.get("created") or ""), str(m.get("id") or "")))
         return mine
+
+    def _reader_timeline(
+        self,
+        data: dict[str, Any],
+        *,
+        reader: str,
+        as_name: str | None,
+    ) -> list[dict[str, Any]]:
+        parts = data["participants"]
+        canon, keys = self._identity(parts, reader)
+        coordinator_default = as_name is None and self._is_operator()
+        timeline: list[dict[str, Any]] = []
+        for msg in data["messages"]:
+            own = self._message_matches(msg, keys, parts, canon)
+            held = coordinator_default and self._still_unresolved(msg, parts)
+            if own or held:
+                timeline.append(msg)
+        timeline.sort(key=lambda m: (int(m.get("seq") or 0), str(m.get("created") or ""), str(m.get("id") or "")))
+        return timeline
 
     def _resolve_send(self, parts: dict[str, Any], to: Any) -> tuple[str, bool, list[str]]:
         if not isinstance(to, str) or not to.strip():
@@ -971,7 +1087,8 @@ class LocalMCP:
             raise ToolError("q must be a non-empty string.")
         parts = self.store.snapshot()["participants"]
         found, top = _search(parts, q)
-        since, _limit = _page_args({"since": a.get("since", 0), "limit": MAX_FIND}, MAX_FIND, MAX_FIND)
+        since, _before, _limit = _page_args({"since": a.get("since", 0), "limit": MAX_FIND}, MAX_FIND, MAX_FIND)
+        since = 0 if since is None else since
         page = found[since:since + MAX_FIND]
         matches = [dict(_entry(n, parts[n]), matched_by=via) for _, n, via in page]
         out: dict[str, Any] = {"notice": DIRECTORY_NOTICE, "q": q[:MAX_QUERY], "found": top[0][1] if len(top) == 1 else None,
@@ -986,7 +1103,8 @@ class LocalMCP:
     def list_participants(self, a: dict[str, Any]) -> dict[str, Any]:
         parts = self.store.snapshot()["participants"]
         names = sorted(parts, key=str.casefold)
-        since, _limit = _page_args({"since": a.get("since", 0), "limit": MAX_LIST}, MAX_LIST, MAX_LIST)
+        since, _before, _limit = _page_args({"since": a.get("since", 0), "limit": MAX_LIST}, MAX_LIST, MAX_LIST)
+        since = 0 if since is None else since
         page = names[since:since + MAX_LIST]
         out: dict[str, Any] = {"notice": DIRECTORY_NOTICE, "total": len(names), "participants": [_entry(n, parts[n]) for n in page]}
         if since + len(page) < len(names):
@@ -1058,8 +1176,9 @@ class LocalMCP:
                                 "hint": HELD_HINT,
                             })
                         return dup
+            next_seq = 1 + max((int(m.get("seq") or 0) for m in data["messages"] if isinstance(m, dict)), default=0)
             msg = {"id": "m-" + secrets.token_hex(8), "from": self.agent, "to": to, "body": body,
-                   "created": now_iso(), "read": False, "read_by": []}
+                   "created": now_iso(), "read": False, "read_by": [], "seq": next_seq}
             if unresolved:
                 held_now = [
                     m for m in data["messages"]
@@ -1116,15 +1235,60 @@ class LocalMCP:
     def read_messages(self, a: dict[str, Any]) -> dict[str, Any]:
         include_read = a.get("include_read") is True
         as_name = _as_name(a)
-        since, limit = _page_args(a, MAX_READ, MAX_READ_LIMIT)
+        since, before, limit = _page_args(a, MAX_READ, MAX_READ_LIMIT)
         with self.store.transaction() as data:
             self._touch(data)
             reader = self._authorize_as(data["participants"], as_name)
-            mine = self._visible_messages(data, reader=reader, as_name=as_name, include_read=include_read)
+            timeline = self._reader_timeline(data, reader=reader, as_name=as_name)
             parts = data["participants"]
-        total = len(mine)
-        page = mine[since:since + limit]
-        out = [self._present(m, reader, parts) for m in page]
+        visible = [
+            m for m in timeline
+            if include_read or not self._is_read_for(m, reader, parts)
+        ]
+        total = len(visible)
+        if since is not None:
+            window = [m for m in timeline if int(m.get("seq") or 0) > since]
+            page = []
+            last_seq = since
+            for msg in window:
+                last_seq = int(msg.get("seq") or 0)
+                if include_read or not self._is_read_for(msg, reader, parts):
+                    page.append(msg)
+                    if len(page) >= limit:
+                        break
+            out = [self._present(m, reader, parts) for m in page]
+            more = any(int(m.get("seq") or 0) > last_seq for m in timeline)
+            next_since = last_seq if more else None
+            next_before = None
+        elif before is not None:
+            window = [m for m in timeline if int(m.get("seq") or 0) < before]
+            page = []
+            first_seq = before
+            for msg in reversed(window):
+                first_seq = int(msg.get("seq") or 0)
+                if include_read or not self._is_read_for(msg, reader, parts):
+                    page.append(msg)
+                    if len(page) >= limit:
+                        break
+            page.reverse()
+            out = [self._present(m, reader, parts) for m in page]
+            more = any(int(m.get("seq") or 0) < first_seq for m in timeline)
+            next_since = None
+            next_before = first_seq if more else None
+        else:
+            page = []
+            first_seq = None
+            for msg in reversed(timeline):
+                first_seq = int(msg.get("seq") or 0)
+                if include_read or not self._is_read_for(msg, reader, parts):
+                    page.append(msg)
+                    if len(page) >= limit:
+                        break
+            page.reverse()
+            out = [self._present(m, reader, parts) for m in page]
+            more = first_seq is not None and any(int(m.get("seq") or 0) < first_seq for m in timeline)
+            next_since = None
+            next_before = first_seq if more else None
         tampered = sum(1 for m in out if m.get("signature") not in ("ok", "unsigned"))
         res: dict[str, Any] = {
             "notice": MESSAGES_NOTICE,
@@ -1133,10 +1297,12 @@ class LocalMCP:
             "total": total,
             "messages": out,
         }
-        shown_end = since + len(page)
-        if shown_end < total:
+        if next_since is not None or next_before is not None:
             res["truncated"] = True
-            res["next_since"] = shown_end
+            if next_since is not None:
+                res["next_since"] = next_since
+            if next_before is not None:
+                res["next_before"] = next_before
         if tampered:
             res["warning"] = f"{tampered} message(s) failed signature verification; their body is withheld."
         return res
@@ -1250,6 +1416,7 @@ class LocalMCP:
                 "permissions": perms, "messages": {"stored": len(data["messages"]), "verified": counts["ok"],
                                                    "unsigned": counts["unsigned"], "failed": counts["failed"]},
                 "unread": len(unread), "participants": len(data["participants"]),
+                "operators": {"status": self._ops_reason, "loaded": self._ops_reason == "ok"},
                 "tools": [t["name"] for t in TOOLS]}
 
     # -- JSON-RPC
