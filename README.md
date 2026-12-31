@@ -77,7 +77,9 @@ directory (regular file, owner-only `0600`, read once at server start) names a
 coordinator who can see still-unresolved messages. Revoking that coordinator
 takes effect after the MCP server restarts. The default `read_messages` page is
 the newest 20; follow `next_before` for older mail or `next_since` when paging
-forward. Listings that cannot return every row set `truncated`. A local `send`
+forward (`since` is a sequence cursor, not an offset). Listings that cannot
+return every row set `truncated`. Held mail expires after
+`FIREFLY_NEXUS_HELD_TTL_DAYS` days (default 2). A local `send`
 to a held recipient exits `3` (previously unknown recipients exited `2`).
 An existing agent whose stored name starts with `.` can still start.
 
