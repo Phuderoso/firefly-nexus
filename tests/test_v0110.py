@@ -69,7 +69,10 @@ def test_local_ambiguous_and_unknown(tmp_path):
     d = tmp_path / "mb"
     hello("agent-a", directory=str(d))
     hello("peer-x", directory=str(d))
-    hello("peer_x", directory=str(d))
+    path = d / "state.json"
+    state = json.loads(path.read_text())
+    state["participants"]["peer_x"] = {"role": "peer"}
+    path.write_text(json.dumps(state))
     hello("agent-b", directory=str(d), aliases=["Planner"])
     alice = LocalMCP(d, "agent-a")
     with pytest.raises(Exception) as amb:
@@ -131,7 +134,7 @@ def test_cli_unknown_recipient_suggests(tmp_path, capsys):
     hello("agent-a", directory=d)
     hello("agent-b", directory=d, aliases=["Planner"])
     rc = main(["send", "plannr", "hi", "--from", "agent-a", "--local", "--dir", d, "--json"])
-    assert rc == 0
+    assert rc == 3
     receipt = json.loads(capsys.readouterr().out)
     assert receipt["ok"] is True and receipt["held"] is True and receipt["recipient_unresolved"] is True
     blob = json.dumps(receipt)

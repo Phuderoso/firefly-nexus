@@ -143,7 +143,7 @@ def test_hello_cli_errors(tmp_path, capsys):
     d = str(tmp_path / "mb")
     assert cli.main(["hello", "--as", "x/../../etc", "--dir", d]) == 2
     assert cli.main(["hello", "--as", "Nova", "--to", "firefly", "--dir", d]) == 2
-    assert cli.main(["hello", "--as", "Nova", "--to", "ghost", "--message", "oi", "--dir", d]) == 0
+    assert cli.main(["hello", "--as", "Nova", "--to", "ghost", "--message", "oi", "--dir", d]) == 3
     assert cli.main(["hello", "--as", "Nova", "--dir", d, "--json"]) == 0
     assert cli.main(["inbox", "--as", "Nova", "--dir", d]) == 0
     assert "hello" in cli._SUBCOMMANDS and "inbox" in cli._SUBCOMMANDS

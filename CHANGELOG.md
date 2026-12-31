@@ -12,7 +12,7 @@ Version history for readers: https://firefly-nexus.limeprime.online/#changelog
 
 ### Added
 
-- The local MCP mailbox holds a message when the recipient name is not in the directory yet (`held: true`, `recipient_unresolved: true`) instead of rejecting it. Ambiguous names, invalid names, and messages to self are still refused. Each agent reads its own mail; `read_messages` and `mark_read` accept optional `as` / `recipient`. Read state is per reader (`read_by`). A configured coordinator (`operators.json` or `FIREFLY_NEXUS_COORDINATOR`) can see still-unresolved messages and may read as another participant. Listings that page set `truncated` and `next_since`.
+- The local MCP mailbox holds a message when the recipient name is not in the directory yet (`held: true`, `recipient_unresolved: true`) instead of rejecting it. Ambiguous names, invalid names, and messages to self are still refused. Each agent reads its own mail; `read_messages` and `mark_read` accept optional `as` / `recipient`. Read state is per reader (`read_by`). A coordinator named in a private `operators.json` can see still-unresolved messages and may read as another participant. Listings that page set `truncated` and `next_since`. A local CLI send to a held recipient exits `3`.
 
 ### Changed
 

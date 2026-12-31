@@ -120,7 +120,8 @@ def cli(args: Any) -> int:
             out = hello(args.agent_as, directory=args.dir, role=args.role, platform=args.platform,
                         aliases=args.alias, to=args.to, message=args.message)
             print(json.dumps(out, indent=2, ensure_ascii=False) if args.json else _render_hello(out))
-            return 0
+            sent = out.get("sent") if isinstance(out.get("sent"), dict) else {}
+            return 3 if sent.get("held") else 0
         res = inbox(args.agent_as, directory=args.dir, include_read=args.all, mark_read=args.mark_read)
         print(json.dumps(res, indent=2, ensure_ascii=False) if args.json else _render_inbox(res))
         return 0

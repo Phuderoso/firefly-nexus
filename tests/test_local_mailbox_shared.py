@@ -63,7 +63,11 @@ def test_held_message_matches_alias_after_register(tmp_path):
     bob = LocalMCP(d, "bob")
     call(bob, "update_profile", {"aliases": ["Reviewer"], "role": "reviews"})
     inbox, _ = call(bob, "read_messages")
-    assert any(m.get("id") == sent["id"] for m in inbox["messages"])
+    assert all(m.get("id") != sent["id"] for m in inbox["messages"])
+    reviewer = LocalMCP(d, "Reviewer")
+    call(reviewer, "update_profile", {"role": "reviews"})
+    claimed, _ = call(reviewer, "read_messages")
+    assert any(m.get("id") == sent["id"] for m in claimed["messages"])
 
 
 def test_coordinator_sees_unresolved_other_agent_does_not(tmp_path):
@@ -147,8 +151,13 @@ def test_legacy_read_flag_counts_for_original_to(tmp_path):
 
 def test_ambiguous_recipient_still_errors_with_candidates(tmp_path):
     d = tmp_path / "mb"
-    call(LocalMCP(d, "peer-x"), "update_profile", {"role": "plans"})
-    call(LocalMCP(d, "peer_x"), "update_profile", {"role": "plans"})
+    seed = LocalMCP(d, "seed")
+    call(seed, "update_profile", {"role": "seed"})
+    path = d / "state.json"
+    state = json.loads(path.read_text())
+    state["participants"]["peer-x"] = {"role": "plans"}
+    state["participants"]["peer_x"] = {"role": "plans"}
+    path.write_text(json.dumps(state))
     data, err = call(LocalMCP(d, "alice"), "send_message", {"to": "peer x", "body": "hi"})
     assert err
     assert "ambiguous" in data["error"]
@@ -177,13 +186,16 @@ def test_read_messages_never_silently_truncates(tmp_path):
     assert page["total"] == MAX_READ + 5
     assert len(page["messages"]) == MAX_READ
     assert page["truncated"] is True
-    assert "next_since" in page
-    collected = []
-    since = 0
+    assert page["next_since"] == MAX_READ
+    first_ids = [m["id"] for m in page["messages"]]
+    collected = list(first_ids)
+    since = page["next_since"]
     while True:
         chunk, err = call(bob, "read_messages", {"include_read": True, "since": since, "limit": MAX_READ})
         assert not err
-        collected.extend(m["id"] for m in chunk["messages"])
+        chunk_ids = [m["id"] for m in chunk["messages"]]
+        assert not set(chunk_ids) & set(collected)
+        collected.extend(chunk_ids)
         if not chunk.get("truncated"):
             break
         since = chunk["next_since"]

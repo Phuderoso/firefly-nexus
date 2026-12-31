@@ -120,8 +120,12 @@ def test_ambiguous_tie_does_not_guess(tmp_path):
     held, held_err = call(LocalMCP(d, "x1"), "send_message", {"to": "planner", "body": "hi"})
     assert not held_err and held["held"] is True
     d2 = tmp_path / "amb"
-    call(LocalMCP(d2, "peer-x"), "update_profile", {"role": "plans"})
-    call(LocalMCP(d2, "peer_x"), "update_profile", {"role": "plans"})
+    call(LocalMCP(d2, "seed"), "update_profile", {"role": "seed"})
+    path = d2 / "state.json"
+    state = json.loads(path.read_text())
+    state["participants"]["peer-x"] = {"role": "plans"}
+    state["participants"]["peer_x"] = {"role": "plans"}
+    path.write_text(json.dumps(state))
     amb, amb_err = call(LocalMCP(d2, "x1"), "send_message", {"to": "peer x", "body": "hi"})
     assert amb_err and "ambiguous" in amb["error"] and "peer-x" in amb["error"]
 

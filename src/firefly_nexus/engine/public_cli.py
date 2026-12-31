@@ -516,7 +516,7 @@ def cli(args: Any) -> int:
                 body_file=getattr(args, "body_file", None),
             )
             _print(out, as_json=bool(args.json), text=render_send(out))
-            return 0
+            return 3 if out.get("held") else 0
         if cmd == "inbox":
             unread = True
             if getattr(args, "all", False):

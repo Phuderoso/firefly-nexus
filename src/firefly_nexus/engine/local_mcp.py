@@ -70,6 +70,9 @@ MAX_QUERY, MAX_LIST, MAX_BODY, MAX_SUBJECT, MAX_READ = 64, 50, 2000, 120, 20
 MAX_FIND = 10
 MAX_READ_LIMIT = 100
 MAX_MESSAGES = 2000
+MAX_HELD_PER_SENDER = 50
+MAX_HELD_TOTAL = 200
+MAX_OPERATORS_BYTES = 4096
 HELD_HINT = (
     "Recipient not in the directory yet; the message is held in the shared mailbox. "
     "Use find_agent or list_participants to check the name."
@@ -252,9 +255,15 @@ def validate_name(name: str) -> str:
     name = clean_line(name) if isinstance(name, str) else ""
     if not RE_NAME.match(name):
         raise ToolError("invalid name (2-64 letters, digits, space, _ - . [ ]).")
+    if name in {".", ".."} or ".." in name or "/" in name or "\\" in name or name.startswith("."):
+        raise ToolError("invalid name (2-64 letters, digits, space, _ - . [ ]).")
     if looks_sensitive(name):
         raise ToolError("name looks like a secret, path, URL, e-mail or phone.")
     return name
+
+
+def handle_key(value: str) -> str:
+    return normalize_handle(value) or fold(clean_line(value))
 
 
 def validate_profile(args: dict[str, Any]) -> dict[str, Any]:
@@ -513,7 +522,19 @@ class LocalStore:
 
     def save(self, data: dict[str, Any]) -> None:
         cutoff = (datetime.now(UTC) - timedelta(days=TTL_DAYS)).isoformat(timespec="seconds").replace("+00:00", "Z")
-        data["messages"] = [m for m in data["messages"] if m.get("created", "") >= cutoff][-MAX_MESSAGES:]
+        parts = data.get("participants") or {}
+        alive = [m for m in data["messages"] if m.get("created", "") >= cutoff]
+
+        def still_held(msg: dict[str, Any]) -> bool:
+            to = msg.get("to")
+            return bool(msg.get("recipient_unresolved") and isinstance(to, str) and _canonical_owner(to, parts) is None)
+
+        delivered = [m for m in alive if not still_held(m)]
+        # Never drop delivered mail to make room for held messages.
+        if len(delivered) > MAX_MESSAGES:
+            keep_ids = {m.get("id") for m in delivered[-MAX_MESSAGES:]}
+            alive = [m for m in alive if still_held(m) or m.get("id") in keep_ids]
+        data["messages"] = alive
         atomic_write(self.state_path, json.dumps(data, ensure_ascii=False, sort_keys=True) + "\n", 0o600)
 
     @contextlib.contextmanager
@@ -531,25 +552,56 @@ class LocalStore:
 
 
 # ---------------------------------------------------------------- directory logic
-def _collision(participants: dict[str, Any], target: str, aliases: list[str], target_is_new: bool) -> str | None:
+def _collision(
+    participants: dict[str, Any],
+    target: str,
+    aliases: list[str],
+    target_is_new: bool,
+    held_names: list[str] | None = None,
+) -> str | None:
+    target_key = handle_key(target)
+    held_keys = {handle_key(n) for n in (held_names or []) if isinstance(n, str) and n}
     if target_is_new:
+        held_claim = target_key in held_keys
         for n, p in participants.items():
-            if fold(n) == fold(target):
+            if handle_key(n) == target_key:
                 return "name already belongs to " + n
+            if held_claim:
+                continue
             for a in p.get("aliases", []):
-                if fold(a) == fold(target):
+                if handle_key(a) == target_key:
                     return "name collides with an alias of " + n
     for a in aliases:
-        if fold(a) == fold(target):
+        alias_key = handle_key(a)
+        if alias_key == target_key:
             continue
+        if alias_key in held_keys:
+            return f"alias '{a}' matches a held recipient name"
         for n, p in participants.items():
             if n == target:
                 continue
-            if fold(n) == fold(a):
+            if handle_key(n) == alias_key:
                 return f"alias '{a}' collides with the name of {n}"
-            if any(fold(o) == fold(a) for o in p.get("aliases", [])):
+            if any(handle_key(o) == alias_key for o in p.get("aliases", [])):
                 return f"alias '{a}' already belongs to {n}"
     return None
+
+
+def _held_recipient_names(messages: list[Any]) -> list[str]:
+    names: list[str] = []
+    for msg in messages:
+        if isinstance(msg, dict) and msg.get("recipient_unresolved") and isinstance(msg.get("to"), str):
+            names.append(msg["to"])
+    return names
+
+
+def _canonical_owner(to: str, participants: dict[str, Any]) -> str | None:
+    """Held mail is claimed only by an exact canonical name, never by an alias."""
+    want = handle_key(to)
+    if not want:
+        return None
+    hits = [n for n in participants if isinstance(n, str) and handle_key(n) == want]
+    return hits[0] if len(hits) == 1 else None
 
 
 def _entry(name: str, p: dict[str, Any]) -> dict[str, Any]:
@@ -643,30 +695,61 @@ def _search(participants: dict[str, Any], q_raw: str) -> tuple[list[tuple[int, s
     return found, top
 
 
-def load_operators(directory: Path) -> dict[str, Any]:
-    """Optional coordinator / local-operator names. Env overrides the 0600 mailbox file."""
-    coordinator = clean_line(os.environ.get("FIREFLY_NEXUS_COORDINATOR") or "")
-    operators: list[str] = []
-    raw_ops = os.environ.get("FIREFLY_NEXUS_OPERATORS") or ""
-    if raw_ops:
-        operators.extend(clean_line(part) for part in raw_ops.split(",") if clean_line(part))
-    path = directory / OPERATORS_FILE
+def _read_operators_file(path: Path) -> dict[str, Any] | None:
+    """Read operators.json with the same private-file checks as local.key. Fail closed."""
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NONBLOCK", 0)
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        data = {}
-    if isinstance(data, dict):
-        file_coord = data.get("coordinator")
-        if not coordinator and isinstance(file_coord, str):
-            coordinator = clean_line(file_coord)
-        file_ops = data.get("operators")
-        if isinstance(file_ops, list):
-            for item in file_ops:
-                if isinstance(item, str) and clean_line(item):
-                    operators.append(clean_line(item))
+        fd = os.open(str(path), flags)
+    except FileNotFoundError:
+        return None
+    except OSError:
+        return None
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode):
+            return None
+        if os.name == "posix":
+            if st.st_mode & 0o077:
+                return None
+            if hasattr(os, "getuid") and st.st_uid != os.getuid():
+                return None
+        chunks: list[bytes] = []
+        size = 0
+        while size <= MAX_OPERATORS_BYTES:
+            chunk = os.read(fd, MAX_OPERATORS_BYTES + 1 - size)
+            if not chunk:
+                break
+            chunks.append(chunk)
+            size += len(chunk)
+        if size > MAX_OPERATORS_BYTES:
+            return None
+        data = json.loads(b"".join(chunks).decode("utf-8"))
+    except (OSError, ValueError, UnicodeError):
+        return None
+    finally:
+        os.close(fd)
+    return data if isinstance(data, dict) else None
+
+
+def load_operators(directory: Path) -> dict[str, Any]:
+    """Coordinator / local-operator names from operators.json only (regular 0600 file).
+
+    Environment variables are ignored: a process must not grant itself the role.
+    The file is read once at server start.
+    """
+    data = _read_operators_file(directory / OPERATORS_FILE) or {}
+    coordinator = ""
+    operators: list[str] = []
+    file_coord = data.get("coordinator")
+    if isinstance(file_coord, str):
+        coordinator = clean_line(file_coord)
+    file_ops = data.get("operators")
+    if isinstance(file_ops, list):
+        for item in file_ops:
+            if isinstance(item, str) and clean_line(item):
+                operators.append(clean_line(item))
     if coordinator:
         operators.append(coordinator)
-    # Deduplicate case-insensitively while keeping the first spelling.
     seen: set[str] = set()
     uniq: list[str] = []
     for name in operators:
@@ -677,21 +760,18 @@ def load_operators(directory: Path) -> dict[str, Any]:
     return {"coordinator": coordinator, "operators": uniq}
 
 
-def _page_args(args: dict[str, Any], default_limit: int, max_limit: int) -> tuple[int | None, int]:
-    raw_since = args.get("since")
-    since: int | None
+def _page_args(args: dict[str, Any], default_limit: int, max_limit: int) -> tuple[int, int]:
+    raw_since = args.get("since", 0)
     if raw_since is None:
-        since = None
-    elif isinstance(raw_since, int) and not isinstance(raw_since, bool) and raw_since >= 0:
-        since = raw_since
-    else:
-        since = 0
+        raw_since = 0
+    if not isinstance(raw_since, int) or isinstance(raw_since, bool) or raw_since < 0:
+        raise ToolError("since must be an integer >= 0.")
     raw_limit = args.get("limit", default_limit)
-    if isinstance(raw_limit, int) and not isinstance(raw_limit, bool) and raw_limit >= 1:
-        limit = min(raw_limit, max_limit)
-    else:
-        limit = default_limit
-    return since, limit
+    if raw_limit is None:
+        raw_limit = default_limit
+    if not isinstance(raw_limit, int) or isinstance(raw_limit, bool) or raw_limit < 1:
+        raise ToolError("limit must be an integer >= 1.")
+    return raw_since, min(raw_limit, max_limit)
 
 
 def _as_name(args: dict[str, Any]) -> str | None:
@@ -713,6 +793,7 @@ class LocalMCP:
         self.agent = validate_name(agent or os.environ.get("FIREFLY_NEXUS_AGENT") or DEFAULT_AGENT)
         self._key = load_or_create_key(self.store.dir)
         self.key_id = _key_id(self._key)
+        self._ops = load_operators(self.store.dir)
 
     # -- self registration / presence
     def _record_event(self, data: dict[str, Any], event: dict[str, Any]) -> None:
@@ -722,7 +803,7 @@ class LocalMCP:
     def _note_held_for(self, data: dict[str, Any], name: str) -> None:
         """Held mail becomes visible by matching `to`; the signed envelope is never rewritten."""
         parts = data["participants"]
-        canon, keys = self._identity(parts, name)
+        canon = name if name in parts else self.agent
         seen = {
             (e.get("id"), e.get("recipient"))
             for e in data.get("events") or []
@@ -731,7 +812,8 @@ class LocalMCP:
         for msg in data["messages"]:
             if not msg.get("recipient_unresolved"):
                 continue
-            if not self._message_matches(msg, keys, parts, canon):
+            to = msg.get("to")
+            if not isinstance(to, str) or _canonical_owner(to, parts) != canon:
                 continue
             key = (msg.get("id"), canon)
             if key in seen:
@@ -749,7 +831,8 @@ class LocalMCP:
         me = parts.get(self.agent)
         created = False
         if me is None:
-            if _collision(parts, self.agent, [], True):
+            if _collision(parts, self.agent, [], True, _held_recipient_names(data["messages"])):
+                # Still keep this process bound to its declared name, never to another participant.
                 return  # do not hijack: update_profile will report the 409
             me = parts[self.agent] = {}
             created = True
@@ -761,26 +844,36 @@ class LocalMCP:
             self._note_held_for(data, self.agent)
 
     def _operators(self) -> dict[str, Any]:
-        return load_operators(self.store.dir)
+        return self._ops
 
-    def _is_operator(self, parts: dict[str, Any]) -> bool:
-        cfg = self._operators()
+    def _is_operator(self, parts: dict[str, Any] | None = None) -> bool:
         me = fold(self.agent)
-        if any(fold(name) == me for name in cfg.get("operators") or []):
-            return True
-        profile = parts.get(self.agent) or {}
-        return profile.get("coordinator") is True or profile.get("operator") is True
+        return any(fold(name) == me for name in self._ops.get("operators") or [])
 
     def _identity(self, parts: dict[str, Any], name: str) -> tuple[str, set[str]]:
-        resolved = resolve_recipient(name, parts)
+        cleaned = clean_line(name)
+        # A process's declared name never maps onto another participant via alias.
+        if handle_key(cleaned) == handle_key(self.agent) or fold(cleaned) == fold(self.agent):
+            profile = parts.get(self.agent) or {}
+            keys = set(participant_keys(self.agent, profile))
+            keys.add(fold(self.agent))
+            keys.add(handle_key(self.agent))
+            keys.discard("")
+            return self.agent, keys
+        owner = _canonical_owner(cleaned, parts)
+        if owner:
+            keys = set(participant_keys(owner, parts.get(owner) or {}))
+            keys.add(fold(owner))
+            keys.discard("")
+            return owner, keys
+        resolved = resolve_recipient(cleaned, parts)
         if resolved.get("ok") and resolved.get("canonical"):
             canon = str(resolved["canonical"])
             keys = set(participant_keys(canon, parts.get(canon) or {}))
             keys.add(fold(canon))
             keys.discard("")
             return canon, keys
-        cleaned = clean_line(name)
-        keys = {fold(cleaned), normalize_handle(cleaned)}
+        keys = {fold(cleaned), handle_key(cleaned)}
         keys.discard("")
         return cleaned, keys
 
@@ -801,7 +894,9 @@ class LocalMCP:
         to = msg.get("to")
         if not isinstance(to, str) or not to:
             return False
-        if fold(to) in keys or normalize_handle(to) in keys:
+        if msg.get("recipient_unresolved"):
+            return _canonical_owner(to, parts) == canon
+        if fold(to) in keys or handle_key(to) in keys:
             return True
         resolved = resolve_recipient(to, parts)
         return bool(resolved.get("ok") and resolved.get("canonical") == canon)
@@ -812,8 +907,7 @@ class LocalMCP:
         to = msg.get("to")
         if not isinstance(to, str) or not to:
             return False
-        resolved = resolve_recipient(to, parts)
-        return not resolved.get("ok")
+        return _canonical_owner(to, parts) is None
 
     def _read_by(self, msg: dict[str, Any]) -> list[str]:
         raw = msg.get("read_by")
@@ -822,17 +916,18 @@ class LocalMCP:
         return [item for item in raw if isinstance(item, str) and item]
 
     def _is_read_for(self, msg: dict[str, Any], reader: str, parts: dict[str, Any]) -> bool:
-        _, keys = self._identity(parts, reader)
+        reader_canon = self._identity(parts, reader)[0]
         for name in self._read_by(msg):
-            if fold(name) in keys or normalize_handle(name) in keys:
+            if fold(name) == fold(reader_canon) or handle_key(name) == handle_key(reader_canon):
                 return True
         if msg.get("read") is True:
             to = msg.get("to")
-            if isinstance(to, str) and (fold(to) in keys or normalize_handle(to) in keys):
+            if isinstance(to, str) and (fold(to) == fold(reader_canon) or handle_key(to) == handle_key(reader_canon)):
                 return True
-            resolved = resolve_recipient(str(to or ""), parts)
-            if resolved.get("ok") and resolved.get("canonical") == self._identity(parts, reader)[0]:
-                return True
+            if not msg.get("recipient_unresolved"):
+                resolved = resolve_recipient(str(to or ""), parts)
+                if resolved.get("ok") and resolved.get("canonical") == reader_canon:
+                    return True
         return False
 
     def _visible_messages(
@@ -845,7 +940,7 @@ class LocalMCP:
     ) -> list[dict[str, Any]]:
         parts = data["participants"]
         canon, keys = self._identity(parts, reader)
-        coordinator_default = as_name is None and self._is_operator(parts)
+        coordinator_default = as_name is None and self._is_operator()
         mine: list[dict[str, Any]] = []
         for msg in data["messages"]:
             own = self._message_matches(msg, keys, parts, canon)
@@ -876,8 +971,7 @@ class LocalMCP:
             raise ToolError("q must be a non-empty string.")
         parts = self.store.snapshot()["participants"]
         found, top = _search(parts, q)
-        since = a.get("since", 0)
-        since = since if isinstance(since, int) and not isinstance(since, bool) and since >= 0 else 0
+        since, _limit = _page_args({"since": a.get("since", 0), "limit": MAX_FIND}, MAX_FIND, MAX_FIND)
         page = found[since:since + MAX_FIND]
         matches = [dict(_entry(n, parts[n]), matched_by=via) for _, n, via in page]
         out: dict[str, Any] = {"notice": DIRECTORY_NOTICE, "q": q[:MAX_QUERY], "found": top[0][1] if len(top) == 1 else None,
@@ -892,8 +986,7 @@ class LocalMCP:
     def list_participants(self, a: dict[str, Any]) -> dict[str, Any]:
         parts = self.store.snapshot()["participants"]
         names = sorted(parts, key=str.casefold)
-        since = a.get("since", 0)
-        since = since if isinstance(since, int) and not isinstance(since, bool) and since >= 0 else 0
+        since, _limit = _page_args({"since": a.get("since", 0), "limit": MAX_LIST}, MAX_LIST, MAX_LIST)
         page = names[since:since + MAX_LIST]
         out: dict[str, Any] = {"notice": DIRECTORY_NOTICE, "total": len(names), "participants": [_entry(n, parts[n]) for n in page]}
         if since + len(page) < len(names):
@@ -909,7 +1002,13 @@ class LocalMCP:
             raise ToolError("nothing to update: pass aliases, role and/or platform.")
         with self.store.transaction() as data:
             parts = data["participants"]
-            col = _collision(parts, self.agent, prof.get("aliases", []), self.agent not in parts)
+            col = _collision(
+                parts,
+                self.agent,
+                prof.get("aliases", []),
+                self.agent not in parts,
+                _held_recipient_names(data["messages"]),
+            )
             if col:
                 raise ToolError("conflict: " + col + ". Nothing was changed.", status=409)
             me = parts.setdefault(self.agent, {})
@@ -962,6 +1061,19 @@ class LocalMCP:
             msg = {"id": "m-" + secrets.token_hex(8), "from": self.agent, "to": to, "body": body,
                    "created": now_iso(), "read": False, "read_by": []}
             if unresolved:
+                held_now = [
+                    m for m in data["messages"]
+                    if m.get("recipient_unresolved")
+                    and isinstance(m.get("to"), str)
+                    and _canonical_owner(m["to"], data["participants"]) is None
+                ]
+                sender_held = sum(1 for m in held_now if m.get("from") == self.agent)
+                if sender_held >= MAX_HELD_PER_SENDER:
+                    raise ToolError(
+                        f"held message quota exceeded for this sender ({MAX_HELD_PER_SENDER})."
+                    )
+                if len(held_now) >= MAX_HELD_TOTAL:
+                    raise ToolError(f"held message quota exceeded ({MAX_HELD_TOTAL}).")
                 msg["recipient_unresolved"] = True
             if subject:
                 msg["subject"] = neutralize_links(subject)
@@ -1011,12 +1123,7 @@ class LocalMCP:
             mine = self._visible_messages(data, reader=reader, as_name=as_name, include_read=include_read)
             parts = data["participants"]
         total = len(mine)
-        if since is None:
-            page = mine[-limit:] if total > limit else mine
-            page_since = max(0, total - len(page))
-        else:
-            page = mine[since:since + limit]
-            page_since = since
+        page = mine[since:since + limit]
         out = [self._present(m, reader, parts) for m in page]
         tampered = sum(1 for m in out if m.get("signature") not in ("ok", "unsigned"))
         res: dict[str, Any] = {
@@ -1026,10 +1133,10 @@ class LocalMCP:
             "total": total,
             "messages": out,
         }
-        shown_end = page_since + len(page)
-        if shown_end < total or (since is None and page_since > 0):
+        shown_end = since + len(page)
+        if shown_end < total:
             res["truncated"] = True
-            res["next_since"] = 0 if since is None and page_since > 0 else shown_end
+            res["next_since"] = shown_end
         if tampered:
             res["warning"] = f"{tampered} message(s) failed signature verification; their body is withheld."
         return res
@@ -1059,24 +1166,26 @@ class LocalMCP:
         as_name = _as_name(a)
         with self.store.transaction() as data:
             parts = data["participants"]
-            reader = self._authorize_as(parts, as_name)
-            canon, keys = self._identity(parts, reader)
+            mailbox = self._authorize_as(parts, as_name)
+            canon, keys = self._identity(parts, mailbox)
+            inspecting = handle_key(mailbox) != handle_key(self.agent)
             for m in data["messages"]:
                 if m.get("id") != mid:
                     continue
                 own = self._message_matches(m, keys, parts, canon)
-                held = as_name is None and self._is_operator(parts) and self._still_unresolved(m, parts)
+                held = as_name is None and self._is_operator() and self._still_unresolved(m, parts)
                 if not own and not held:
                     continue
                 names = self._read_by(m)
-                if not any(fold(n) == fold(canon) for n in names):
-                    names.append(canon)
+                if not any(fold(n) == fold(self.agent) for n in names):
+                    names.append(self.agent)
                 m["read_by"] = names
-                # Legacy flag: original `to` stays marked read for older readers of state.json.
-                to = m.get("to")
-                if isinstance(to, str) and (fold(to) in keys or self._message_matches(m, keys, parts, canon)):
-                    m["read"] = True
-                return {"ok": True, "id": mid, "as": canon}
+                # Legacy flag only when the actual recipient marks their own mail.
+                if not inspecting:
+                    self_canon, self_keys = self._identity(parts, self.agent)
+                    if self._message_matches(m, self_keys, parts, self_canon):
+                        m["read"] = True
+                return {"ok": True, "id": mid, "as": mailbox, "reader": self.agent}
         raise ToolError("no such message in your mailbox.")
 
     def mailbox_status(self, a: dict[str, Any]) -> dict[str, Any]:

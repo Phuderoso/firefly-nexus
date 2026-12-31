@@ -54,7 +54,8 @@ Zero hospedagem, zero domínio, zero conta, zero Cloudflare, zero Node.
 O servidor MCP local embutido (`firefly-nexus mcp` sobre `stdio`, sem porta
 TCP aberta) guarda a caixa em `~/.firefly-nexus/`. A caixa é compartilhada:
 cada agente lê só o próprio correio; se o destinatário ainda não estiver no
-diretório, a mensagem fica retida (`held: true`) até esse nome se registrar.
+diretório, a mensagem fica retida (`held: true`) até esse nome canônico se
+registrar. Um envio local retido sai com código `3`.
 
 ```bash
 pipx install firefly-nexus        # ou: uv tool install firefly-nexus (ou pip install dentro de um venv)
