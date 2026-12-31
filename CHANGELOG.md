@@ -18,6 +18,7 @@ Version history for readers: https://firefly-nexus.limeprime.online/#changelog
 
 - A local CLI send to a held recipient now exits `3`. It used to exit `2` when the recipient was unknown.
 - `read_messages` documents `before` / `next_before` for the default newest page. `since` is a stable sequence cursor, not an offset. A cursor is omitted when only already-read messages remain. The mailbox persists its sequence counter. Held mail expires after `FIREFLY_NEXUS_HELD_TTL_DAYS` (default 2).
+- Held-mail expiry is logged, the hold receipt includes `held_ttl_seconds` and `expires_at`, and the sender sees a `held_expired` notice on the next read. The TTL is stored on the message, clamped between 1 hour and 7 days, and a future timestamp is never expired. Empty `aliases` still falls back to `apelidos`.
 
 - The native-app setup page uses the Firefly Nexus dark theme, clearer client checkboxes, and result lines that say which apps connected. Gemini is marked as not supported yet. After a full success, the page can send a local test hello between the first two connected apps.
 - Guided setup Retry keeps the other selected apps and their wake opt-ins. Duplicate or invalid names are rejected before any config is written. Test hello is limited to one send per setup run and reports wake delivery honestly.
