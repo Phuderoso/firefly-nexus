@@ -283,28 +283,34 @@ def send_public(
         # Local store may know participants that list_participants paginates; use snapshot.
         snap = srv.store.snapshot()["participants"]
         resolved = resolve_recipient(recipient, snap)
-    if not resolved["ok"]:
+    if resolved.get("ambiguous"):
         raise PublicCliError(_unknown_message(resolved))
+    send_to = str(resolved["canonical"]) if resolved.get("ok") and resolved.get("canonical") else recipient
     try:
-        sent = srv.send_message({"to": resolved["canonical"], "body": body, "subject": subject or ""})
+        sent = srv.send_message({"to": send_to, "body": body, "subject": subject or ""})
     except ToolError as exc:
         raise PublicCliError(str(exc)) from None
-    return _with_receipt(
-        {
-            "ok": True,
-            "source": "local",
-            "delivery_id": sent.get("delivery_id") or sent.get("id"),
-            "id": sent.get("id"),
-            "recipient": sent.get("to"),
-            "to": sent.get("to"),
-            "wake_mode": sent.get("wake_mode") or "passive",
-            "wake": sent.get("wake") or sent.get("wake_mode") or "passive",
-            "warning": sent.get("warning"),
-            "reason": sent.get("reason"),
-            "duplicate": bool(sent.get("duplicate")),
-        },
-        sender=agent,
-    )
+    receipt = {
+        "ok": True,
+        "source": "local",
+        "delivery_id": sent.get("delivery_id") or sent.get("id"),
+        "id": sent.get("id"),
+        "recipient": sent.get("to"),
+        "to": sent.get("to"),
+        "wake_mode": sent.get("wake_mode") or "passive",
+        "wake": sent.get("wake") or sent.get("wake_mode") or "passive",
+        "warning": sent.get("warning"),
+        "reason": sent.get("reason"),
+        "duplicate": bool(sent.get("duplicate")),
+    }
+    if sent.get("held"):
+        receipt.update({
+            "held": True,
+            "recipient_unresolved": True,
+            "suggestions": sent.get("suggestions") or [],
+            "hint": sent.get("hint"),
+        })
+    return _with_receipt(receipt, sender=agent)
 
 
 def inbox_public(
@@ -444,8 +450,10 @@ def render_who(payload: dict[str, Any]) -> str:
 
 
 def render_send(payload: dict[str, Any]) -> str:
-    return (
-        "delivered delivery_id="
+    status = "held" if payload.get("held") else "delivered"
+    line = (
+        status
+        + " delivery_id="
         + str(payload.get("delivery_id"))
         + " recipient="
         + str(payload.get("recipient"))
@@ -456,6 +464,9 @@ def render_send(payload: dict[str, Any]) -> str:
         + " check_reply_cmd="
         + str(payload.get("check_reply_cmd") or "")
     )
+    if payload.get("held") and payload.get("hint"):
+        line += " hint=" + str(payload["hint"])
+    return line
 
 
 def render_inbox(payload: dict[str, Any]) -> str:

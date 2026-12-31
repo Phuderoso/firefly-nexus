@@ -16,6 +16,16 @@ against loopback names, requires a CSRF token on API calls, and rejects a
 foreign Origin. The optional test-hello POST uses that same loopback, token,
 and Origin check, and sends only through the local mailbox.
 
+The local MCP mailbox (`~/.firefly-nexus/local-mailbox/`, directory `0700`,
+files `0600`) is a shared store. Each agent identity reads messages whose `to`
+matches its name or aliases. Reading or marking mail as another participant
+requires that identity or a coordinator/local operator named in
+`operators.json` or `FIREFLY_NEXUS_COORDINATOR` / `FIREFLY_NEXUS_OPERATORS`.
+A participant cannot grant itself that role through `update_profile`. Unknown
+recipients are held, not delivered to a relay agent. The signed envelope covers
+`to` as stored; later availability is recorded as a separate event and does not
+rewrite the envelope.
+
 ## Assets and authority
 
 Protect the live session, human compositor, permission decisions, credentials,

@@ -10,6 +10,10 @@ Version history for readers: https://firefly-nexus.limeprime.online/#changelog
 
 ## [Unreleased]
 
+### Added
+
+- The local MCP mailbox holds a message when the recipient name is not in the directory yet (`held: true`, `recipient_unresolved: true`) instead of rejecting it. Ambiguous names, invalid names, and messages to self are still refused. Each agent reads its own mail; `read_messages` and `mark_read` accept optional `as` / `recipient`. Read state is per reader (`read_by`). A configured coordinator (`operators.json` or `FIREFLY_NEXUS_COORDINATOR`) can see still-unresolved messages and may read as another participant. Listings that page set `truncated` and `next_since`.
+
 ### Changed
 
 - The native-app setup page uses the Firefly Nexus dark theme, clearer client checkboxes, and result lines that say which apps connected. Gemini is marked as not supported yet. After a full success, the page can send a local test hello between the first two connected apps.

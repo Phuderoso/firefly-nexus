@@ -65,6 +65,13 @@ firefly-nexus discover             # read-only scan of AI host configs (Cursor, 
 firefly-nexus discover --apply --yes
 firefly-nexus mcp                  # local MCP server over stdio (connector name: nexus)
 firefly-nexus doctor --local-mcp   # end-to-end self-test of the local MCP server
+
+The local mailbox is shared: `send_message` stores `from` / `to`, and each agent
+calls `read_messages` for its own mail. If the recipient is not registered yet,
+the message is held (`held: true`) until that name or alias appears. Optional
+`operators.json` in the mailbox directory (mode 0600) or
+`FIREFLY_NEXUS_COORDINATOR` names a coordinator who can see still-unresolved
+messages. Listings that cannot return every row set `truncated` and `next_since`.
 firefly-nexus wake detect --json   # installed clients and the adapter each one would use
 firefly-nexus wake setup --json --yes
 ```
