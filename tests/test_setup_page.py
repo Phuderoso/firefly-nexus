@@ -444,6 +444,75 @@ def test_shared_cursor_config_does_not_prefill_duplicate_names(tmp_path, monkeyp
         httpd.server_close()
 
 
+def test_cursor_agent_alone_then_reload_keeps_default_names_distinct(tmp_path, monkeypatch):
+    home = tmp_path / "home"
+    home.mkdir()
+    (home / ".cursor").mkdir()
+    (home / ".cursor" / "mcp.json").write_text("{}\n", encoding="utf-8")
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("FIREFLY_NEXUS_HOME", str(home))
+    monkeypatch.setattr(
+        "firefly_nexus.wake.detect.shutil.which",
+        lambda name: "/usr/bin/cursor-agent" if name == "cursor-agent" else None,
+    )
+    httpd, app = start_setup_server(home=home, directory=home / ".firefly-nexus" / "local-mailbox")
+    try:
+        first = app.run_setup(
+            {
+                "clients": [{"client_id": "cursor-agent", "participant": "cursor-agent"}],
+                "timeout": 0.2,
+            }
+        )
+        assert first.get("error") != "invalid_names"
+        reloaded = {item["client_id"]: item for item in app.detect_payload()["clients"]}
+        assert reloaded["cursor"]["saved_name"] != reloaded["cursor-agent"]["saved_name"]
+        assert reloaded["cursor-agent"]["saved_name"] == "cursor-agent"
+        result = app.run_setup(
+            {
+                "clients": [
+                    {"client_id": "cursor", "participant": reloaded["cursor"]["saved_name"]},
+                    {"client_id": "cursor-agent", "participant": reloaded["cursor-agent"]["saved_name"]},
+                ],
+                "timeout": 0.2,
+            }
+        )
+        assert result.get("error") != "invalid_names"
+        assert {line["client_id"] for line in result["view"]["lines"]} == {"cursor", "cursor-agent"}
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
+
+
+def test_renamed_opencode_prefills_the_name_in_its_config(tmp_path, monkeypatch):
+    home = tmp_path / "home"
+    home.mkdir()
+    (home / ".config" / "opencode").mkdir(parents=True)
+    (home / ".config" / "opencode" / "opencode.json").write_text("{}\n", encoding="utf-8")
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("FIREFLY_NEXUS_HOME", str(home))
+    httpd, app = start_setup_server(home=home, directory=home / ".firefly-nexus" / "local-mailbox")
+    try:
+        first = app.run_setup(
+            {
+                "clients": [{"client_id": "opencode", "participant": "opencode"}],
+                "timeout": 0.2,
+            }
+        )
+        assert first.get("error") != "invalid_names"
+        renamed = app.run_setup(
+            {
+                "clients": [{"client_id": "opencode", "participant": "coder"}],
+                "timeout": 0.2,
+            }
+        )
+        assert renamed.get("error") != "invalid_names"
+        reloaded = next(item for item in app.detect_payload()["clients"] if item["client_id"] == "opencode")
+        assert reloaded["saved_name"] == "coder"
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
+
+
 def test_retry_renders_every_row_from_the_new_result(tmp_path, monkeypatch):
     home = tmp_path / "home"
     home.mkdir()

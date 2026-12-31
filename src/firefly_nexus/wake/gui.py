@@ -182,64 +182,59 @@ def _mailbox_owners(home: str | Path | None, directory: str | Path | None) -> di
     return owners
 
 
-def _mailbox_name_for_client(
-    home: str | Path | None,
-    directory: str | Path | None,
-    client_id: str,
-) -> str:
-    for name, row in _mailbox_participants(home, directory).items():
-        if str(row.get("platform") or "") == client_id:
-            return name
-    return ""
-
-
 def assign_saved_names(
     home: str | Path | None,
     clients: list[dict[str, Any]],
     *,
     directory: str | Path | None = None,
 ) -> None:
-    """Prefill rename fields without giving two clients the same shared-config name."""
+    """Prefill each client from the agent name in that client's own config file."""
+    del directory
     root = resolve_home(home)
     groups: dict[str, list[dict[str, Any]]] = {}
     for item in clients:
         client_id = str(item.get("client_id") or "")
-        mailbox_name = _mailbox_name_for_client(home, directory, client_id)
-        if mailbox_name:
-            item["saved_name"] = mailbox_name
-            continue
         path = _host_config_path(root, _config_host(client_id))
         key = str(path) if path is not None else client_id
         groups.setdefault(key, []).append(item)
-    used = {
-        str(item.get("saved_name") or "").casefold()
-        for item in clients
-        if item.get("saved_name")
-    }
+    used: set[str] = set()
     for group in groups.values():
         saved = ""
         for item in group:
             saved = read_saved_agent(home, str(item.get("client_id") or ""))
             if saved:
                 break
-        claimed = False
+        if len(group) == 1:
+            client_id = str(group[0].get("client_id") or "")
+            group[0]["saved_name"] = saved or client_id
+            used.add(str(group[0]["saved_name"]).casefold())
+            continue
+        owner = next(
+            (
+                item
+                for item in group
+                if saved and saved.casefold() == str(item.get("client_id") or "").casefold()
+            ),
+            group[0] if saved else None,
+        )
         for item in group:
             client_id = str(item.get("client_id") or "")
-            if saved and not claimed and (saved.casefold() == client_id.casefold() or len(group) == 1):
+            if owner is item and saved:
                 item["saved_name"] = saved
-                used.add(saved.casefold())
-                claimed = True
-                continue
-            if saved and not claimed and item is group[0]:
-                item["saved_name"] = saved
-                used.add(saved.casefold())
-                claimed = True
-                continue
-            fallback = client_id
-            if fallback.casefold() in used:
-                fallback = f"{client_id}-2"
-            item["saved_name"] = fallback
-            used.add(fallback.casefold())
+            else:
+                item["saved_name"] = client_id
+            name = str(item["saved_name"])
+            if name.casefold() in used:
+                name = f"{client_id}-2"
+                item["saved_name"] = name
+            used.add(name.casefold())
+
+
+def _clients_share_config(home: str | Path | None, left: str, right: str) -> bool:
+    root = resolve_home(home)
+    left_path = _host_config_path(root, _config_host(left))
+    right_path = _host_config_path(root, _config_host(right))
+    return bool(left_path and right_path and left_path == right_path)
 
 
 def _shared_rename_errors(
@@ -307,15 +302,19 @@ def validate_selection(
             continue
         key = name.casefold()
         if key in seen:
-            errors.append(
-                {
-                    "client_id": client_id,
-                    "name": name,
-                    "reason": FAIL_DUPLICATE,
-                    "detail": "duplicate_name",
-                }
-            )
-            continue
+            other_id = seen[key]
+            shared = _clients_share_config(home, client_id, other_id)
+            saved = read_saved_agent(home, client_id) if shared else ""
+            if not (shared and saved and key == saved.casefold()):
+                errors.append(
+                    {
+                        "client_id": client_id,
+                        "name": name,
+                        "reason": FAIL_DUPLICATE,
+                        "detail": "duplicate_name",
+                    }
+                )
+                continue
         seen[key] = client_id
         owner = owners.get(key)
         if owner and owner not in {client_id, name}:
@@ -1003,7 +1002,7 @@ class SetupApp:
 
     def detect_payload(self) -> dict[str, Any]:
         report = detect(home=self.home)
-        assign_saved_names(self.home, list(report.get("clients") or []), directory=self.directory)
+        assign_saved_names(self.home, list(report.get("clients") or []))
         report["token"] = self.token
         return report
 
