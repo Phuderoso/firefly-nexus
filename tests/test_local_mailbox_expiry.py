@@ -4,9 +4,14 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
+import sys
 from datetime import UTC, datetime, timedelta
 
+import pytest
+
 from firefly_nexus.engine import cli
+from firefly_nexus.engine.hello import ack_shown_notices
 from firefly_nexus.engine.hello import inbox as hello_inbox
 from firefly_nexus.engine.local_mcp import (
     HELD_TTL_DEFAULT_SECONDS,
@@ -226,3 +231,111 @@ def test_duplicate_held_receipt_includes_ttl_and_expiry(tmp_path):
     assert not err and dup.get("duplicate") is True and dup.get("held") is True
     assert dup["held_ttl_seconds"] == first["held_ttl_seconds"]
     assert dup["expires_at"] == first["expires_at"]
+
+
+def _notice_ids(directory) -> list[str]:
+    state = json.loads((directory / "state.json").read_text())
+    return [
+        str(n.get("id"))
+        for n in state.get("notices") or []
+        if isinstance(n, dict) and n.get("type") == "held_expired"
+    ]
+
+
+def _run_inbox(directory, extra: list[str], *, stdout) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        [sys.executable, "-m", "firefly_nexus", "inbox", "--as", "alice", "--dir", str(directory), "--all", *extra],
+        stdout=stdout,
+        stderr=subprocess.PIPE,
+        timeout=20,
+        check=False,
+    )
+
+
+def test_closed_pipe_does_not_consume_held_expired_notice(tmp_path):
+    d = tmp_path / "mb"
+    held = _expire_held_for(d)
+    proc = subprocess.Popen(
+        [sys.executable, "-m", "firefly_nexus", "inbox", "--as", "alice", "--dir", str(d), "--all"],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
+    assert proc.stdout is not None
+    proc.stdout.close()
+    proc.wait(timeout=20)
+    assert held["id"] in _notice_ids(d)
+
+
+def test_closed_pipe_json_inbox_does_not_consume_notice(tmp_path):
+    d = tmp_path / "mb"
+    held = _expire_held_for(d)
+    proc = subprocess.Popen(
+        [sys.executable, "-m", "firefly_nexus", "inbox", "--as", "alice", "--dir", str(d), "--all", "--json"],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
+    assert proc.stdout is not None
+    proc.stdout.close()
+    proc.wait(timeout=20)
+    assert held["id"] in _notice_ids(d)
+
+
+@pytest.mark.skipif(not os.path.exists("/dev/full"), reason="needs /dev/full")
+def test_full_stdout_does_not_consume_held_expired_notice(tmp_path):
+    d = tmp_path / "mb"
+    held = _expire_held_for(d)
+    with open("/dev/full", "wb") as full:
+        text = _run_inbox(d, [], stdout=full)
+    assert text.returncode != 0
+    assert held["id"] in _notice_ids(d)
+    with open("/dev/full", "wb") as full:
+        json_out = _run_inbox(d, ["--json"], stdout=full)
+    assert json_out.returncode != 0
+    assert held["id"] in _notice_ids(d)
+
+
+def test_notice_arriving_between_peek_and_ack_survives(tmp_path):
+    d = tmp_path / "mb"
+    held = _expire_held_for(d)
+    peeked = hello_inbox("alice", directory=str(d), include_read=True)
+    shown = peeked.get("held_expired") or []
+    assert any(n.get("id") == held["id"] for n in shown)
+    path = d / "state.json"
+    state = json.loads(path.read_text())
+    state.setdefault("notices", []).append({
+        "type": "held_expired",
+        "id": "m-later",
+        "to": "ghost",
+        "from": "alice",
+        "expires_at": datetime.now(UTC).isoformat(timespec="seconds").replace("+00:00", "Z"),
+        "created": datetime.now(UTC).isoformat(timespec="seconds").replace("+00:00", "Z"),
+    })
+    path.write_text(json.dumps(state))
+    os.chmod(path, 0o600)
+    ack_shown_notices("alice", peeked, directory=str(d))
+    ids = _notice_ids(d)
+    assert held["id"] not in ids
+    assert "m-later" in ids
+
+
+def test_ack_notices_true_only_acks_returned_ids(tmp_path):
+    d = tmp_path / "mb"
+    held = _expire_held_for(d)
+    path = d / "state.json"
+    state = json.loads(path.read_text())
+    state.setdefault("notices", []).append({
+        "type": "held_expired",
+        "id": "m-other",
+        "to": "ghost",
+        "from": "alice",
+        "expires_at": datetime.now(UTC).isoformat(timespec="seconds").replace("+00:00", "Z"),
+        "created": datetime.now(UTC).isoformat(timespec="seconds").replace("+00:00", "Z"),
+    })
+    path.write_text(json.dumps(state))
+    os.chmod(path, 0o600)
+    inbox, err = call(LocalMCP(d, "alice"), "read_messages", {"include_read": True, "ack_notices": True})
+    assert not err
+    returned = {n.get("id") for n in inbox.get("held_expired") or []}
+    assert held["id"] in returned and "m-other" in returned
+    assert held["id"] not in _notice_ids(d)
+    assert "m-other" not in _notice_ids(d)

@@ -95,9 +95,22 @@ def format_held_expired_notices(payload: dict[str, Any]) -> list[str]:
     return lines
 
 
+def flush_stdout() -> bool:
+    try:
+        sys.stdout.flush()
+    except OSError:
+        return False
+    return True
+
+
 def ack_shown_notices(name: str, payload: dict[str, Any], *, directory: str | None = None) -> None:
-    if payload.get("held_expired"):
-        LocalMCP(directory, name).ack_held_expired_notices()
+    ids = [
+        str(n["id"])
+        for n in payload.get("held_expired") or []
+        if isinstance(n, dict) and n.get("id")
+    ]
+    if ids:
+        LocalMCP(directory, name).ack_held_expired_notices(ids)
 
 
 def _render_hello(out: dict[str, Any]) -> str:
@@ -145,7 +158,8 @@ def cli(args: Any) -> int:
             return 3 if sent.get("held") else 0
         res = inbox(args.agent_as, directory=args.dir, include_read=args.all, mark_read=args.mark_read)
         print(json.dumps(res, indent=2, ensure_ascii=False) if args.json else _render_inbox(res))
-        ack_shown_notices(args.agent_as, res, directory=args.dir)
+        if flush_stdout():
+            ack_shown_notices(args.agent_as, res, directory=args.dir)
         return 0
     except ToolError as e:
         print("firefly-nexus " + args.cmd + ": " + str(e), file=sys.stderr)
