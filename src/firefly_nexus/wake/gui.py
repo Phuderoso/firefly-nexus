@@ -9,22 +9,29 @@ from __future__ import annotations
 import json
 import secrets
 import threading
+import tomllib
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
-from firefly_nexus.engine.hello import hello
-from firefly_nexus.engine.local_mcp import LocalMCP, ToolError
+from firefly_nexus.engine.discover import (
+    ENTRY_NAME,
+    HOSTS,
+    host_section,
+    load_config_text,
+)
+from firefly_nexus.engine.local_mcp import LocalMCP, ToolError, validate_name
 from firefly_nexus.wake.constants import (
     DEFAULT_HOURLY_LIMIT,
     DEFAULT_PAIR_LIMIT_PER_HOUR,
     DEFAULT_ROUND_TRIP_TIMEOUT_SEC,
 )
 from firefly_nexus.wake.detect import detect, detect_os
-from firefly_nexus.wake.firstrun import first_run_setup
+from firefly_nexus.wake.firstrun import _host_config_path, first_run_setup
 from firefly_nexus.wake.paths import mailbox_dir, resolve_home
+from firefly_nexus.wake.store import load_config
 
 LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 UNSUPPORTED_CLIENTS = {
@@ -34,20 +41,193 @@ WAKE_NOTE = (
     "Apps don't wake up on their own. A new message waits until you open that app. "
     "(Cursor Agent can start automatically if you turned that on above.)"
 )
-TRY_IT_PROMPT = "Send a test hello between two connected apps."
 TRY_IT_HINT = "Next time, just ask any connected AI to message another one by name."
 GEMINI_NOTE = "Gemini isn't supported yet."
+FAIL_CHECK = "The connection check failed. Try again."
+FAIL_MANUAL = "This app needs to be connected manually."
+FAIL_UNKNOWN = "Setup couldn't finish for this app. Try again."
+FAIL_NAME = "That name can't be used. Pick another name."
+FAIL_DUPLICATE = "Two apps can't use the same name."
+REASON_TEXT = {
+    "no_round_trip_reply": FAIL_CHECK,
+    "wrong_participant": FAIL_CHECK,
+    "wake_failed": FAIL_CHECK,
+    "adapter_unreachable": FAIL_CHECK,
+    "setup_already_running": "Setup is already running.",
+}
 
 
 def _here(os_name: str) -> str:
     return "this Mac" if os_name == "macos" else "this computer"
 
 
-def _short_reason(text: str) -> str:
-    reason = " ".join(str(text or "").split()) or "setup did not finish"
-    if len(reason) > 140:
-        return reason[:137] + "..."
-    return reason
+def _config_host(client_id: str) -> str:
+    return "cursor" if client_id == "cursor-agent" else client_id
+
+
+def _plain_reason(raw: str, *, manual: bool = False) -> str:
+    text = " ".join(str(raw or "").split())
+    if manual or "manually" in text.lower() or "manual" in text.lower():
+        return FAIL_MANUAL
+    if text in REASON_TEXT:
+        return REASON_TEXT[text]
+    if text in {FAIL_CHECK, FAIL_MANUAL, FAIL_UNKNOWN, FAIL_NAME, FAIL_DUPLICATE}:
+        return text
+    return FAIL_UNKNOWN
+
+
+def _entry_agent(entry: Any) -> str:
+    if not isinstance(entry, dict):
+        return ""
+    env = entry.get("env") if isinstance(entry.get("env"), dict) else entry.get("environment")
+    if isinstance(env, dict):
+        return str(env.get("FIREFLY_NEXUS_AGENT") or "").strip()
+    return ""
+
+
+def read_saved_agent(home: str | Path | None, client_id: str) -> str:
+    root = resolve_home(home)
+    host_id = _config_host(client_id)
+    host = next((item for item in HOSTS if item["host"] == host_id), None)
+    path = _host_config_path(root, host_id)
+    if host is None or path is None or not path.is_file() or path.is_symlink():
+        return ""
+    try:
+        raw = path.read_text(encoding="utf-8")
+        if str(host.get("fmt") or "json") == "toml":
+            data = tomllib.loads(raw)
+            return _entry_agent((data.get("mcp_servers") or {}).get(ENTRY_NAME))
+        data, _ = load_config_text(raw.lstrip("\ufeff"))
+        node: Any = data
+        for key in host_section(host, data):
+            node = node.get(key) if isinstance(node, dict) else None
+        entry = node.get(ENTRY_NAME) if isinstance(node, dict) else None
+        return _entry_agent(entry)
+    except (OSError, ValueError, UnicodeError, tomllib.TOMLDecodeError):
+        return ""
+
+
+def _shared_config_paths(home: str | Path | None, client_ids: list[str]) -> set[str]:
+    root = resolve_home(home)
+    counts: dict[str, int] = {}
+    for client_id in client_ids:
+        path = _host_config_path(root, _config_host(client_id))
+        if path is None:
+            continue
+        key = str(path)
+        counts[key] = counts.get(key, 0) + 1
+    return {path for path, count in counts.items() if count > 1}
+
+
+def try_update_saved_agent(
+    home: str | Path | None,
+    client_id: str,
+    new_name: str,
+    *,
+    shared_paths: set[str],
+) -> str:
+    """Update FIREFLY_NEXUS_AGENT when this client uniquely owns a plain JSON config."""
+    current = read_saved_agent(home, client_id)
+    if not current or current == new_name:
+        return current
+    root = resolve_home(home)
+    host_id = _config_host(client_id)
+    host = next((item for item in HOSTS if item["host"] == host_id), None)
+    path = _host_config_path(root, host_id)
+    if host is None or path is None or not path.is_file() or path.is_symlink():
+        return current
+    if str(path) in shared_paths or str(host.get("fmt") or "json") == "toml":
+        return current
+    try:
+        raw = path.read_text(encoding="utf-8")
+        data, jsonc = load_config_text(raw.lstrip("\ufeff"))
+        if jsonc or not isinstance(data, dict):
+            return current
+        section = host_section(host, data)
+        node: Any = data
+        for key in section:
+            if not isinstance(node.get(key), dict):
+                return current
+            node = node[key]
+        entry = node.get(ENTRY_NAME)
+        if not isinstance(entry, dict):
+            return current
+        env_key = "environment" if isinstance(entry.get("environment"), dict) else "env"
+        env = dict(entry.get(env_key) or {})
+        env["FIREFLY_NEXUS_AGENT"] = new_name
+        entry[env_key] = env
+        node[ENTRY_NAME] = entry
+        path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        return new_name
+    except (OSError, ValueError, UnicodeError):
+        return current
+
+
+def _mailbox_owners(home: str | Path | None, directory: str | Path | None) -> dict[str, str]:
+    box = mailbox_dir(resolve_home(home), directory)
+    try:
+        data = json.loads((box / "state.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    owners: dict[str, str] = {}
+    for name, row in (data.get("participants") or {}).items():
+        platform = ""
+        if isinstance(row, dict):
+            platform = str(row.get("platform") or "")
+        owners[str(name).casefold()] = platform or str(name)
+    return owners
+
+
+def validate_selection(
+    selected: list[dict[str, Any]],
+    *,
+    home: str | Path | None = None,
+    directory: str | Path | None = None,
+) -> list[dict[str, Any]]:
+    """Return per-client name errors. Empty means the selection is safe to apply."""
+    errors: list[dict[str, Any]] = []
+    seen: dict[str, str] = {}
+    owners = _mailbox_owners(home, directory)
+    for item in selected:
+        client_id = str(item.get("client_id") or "").strip()
+        raw = str(item.get("participant") or client_id)
+        if client_id in UNSUPPORTED_CLIENTS:
+            continue
+        try:
+            name = validate_name(raw)
+        except ToolError:
+            errors.append(
+                {
+                    "client_id": client_id,
+                    "name": raw,
+                    "reason": FAIL_NAME,
+                    "detail": "invalid_name",
+                }
+            )
+            continue
+        key = name.casefold()
+        if key in seen:
+            errors.append(
+                {
+                    "client_id": client_id,
+                    "name": name,
+                    "reason": FAIL_DUPLICATE,
+                    "detail": "duplicate_name",
+                }
+            )
+            continue
+        seen[key] = client_id
+        owner = owners.get(key)
+        if owner and owner not in {client_id, name}:
+            errors.append(
+                {
+                    "client_id": client_id,
+                    "name": name,
+                    "reason": FAIL_DUPLICATE,
+                    "detail": "duplicate_name",
+                }
+            )
+    return errors
 
 
 def _plain_result(item: dict[str, Any]) -> str:
@@ -57,13 +237,64 @@ def _plain_result(item: dict[str, Any]) -> str:
         return f"✓ {name} connected and replied"
     if wake == "queued_passive":
         return f"✓ {name} connected"
-    reason = _short_reason(str(item.get("reason") or "the round-trip check did not finish"))
+    reason = _plain_reason(str(item.get("reason") or ""))
     return f"✗ {name} couldn't connect: {reason}"
+
+
+def _line(
+    *,
+    kind: str,
+    client_id: str,
+    name: str,
+    text: str,
+    retry: bool = False,
+    detail: str = "",
+) -> dict[str, Any]:
+    row = {
+        "kind": kind,
+        "client_id": client_id,
+        "name": name,
+        "text": text,
+        "retry": retry,
+    }
+    if detail:
+        row["detail"] = detail
+    return row
+
+
+def _try_it_fields(connected: list[str], home: str | Path | None) -> dict[str, Any]:
+    if len(connected) < 2:
+        return {
+            "try_it": False,
+            "try_it_prompt": "",
+            "try_it_from": "",
+            "try_it_to": "",
+            "try_it_warning": "",
+            "try_it_hint": TRY_IT_HINT,
+        }
+    sender, recipient = connected[0], connected[1]
+    warning = ""
+    row = (load_config(home).get("participants") or {}).get(recipient) or {}
+    if str(row.get("adapter") or "") == "cli" and row.get("headless_opt_in"):
+        warning = (
+            f"{recipient} has paid Cursor Agent wake on. "
+            "This test hello can start a paid Cursor Agent run."
+        )
+    return {
+        "try_it": True,
+        "try_it_prompt": f"Send a test hello from {sender} to {recipient}.",
+        "try_it_from": sender,
+        "try_it_to": recipient,
+        "try_it_warning": warning,
+        "try_it_hint": TRY_IT_HINT,
+    }
 
 
 def build_setup_view(
     payload: dict[str, Any],
     selected: list[dict[str, Any]] | None = None,
+    *,
+    home: str | Path | None = None,
 ) -> dict[str, Any]:
     """Turn a first-run payload into the guided-setup result copy."""
     selected = [item for item in (selected or []) if isinstance(item, dict)]
@@ -99,18 +330,21 @@ def build_setup_view(
         seen.add(client_id)
         if client_id in UNSUPPORTED_CLIENTS:
             lines.append(
-                {
-                    "kind": "unsupported",
-                    "client_id": client_id,
-                    "name": participant,
-                    "text": UNSUPPORTED_CLIENTS[client_id],
-                    "retry": False,
-                }
+                _line(
+                    kind="unsupported",
+                    client_id=client_id,
+                    name=participant,
+                    text=UNSUPPORTED_CLIENTS[client_id],
+                )
             )
             needs_attention = True
             continue
         part = participants.get(participant) or {}
         wake = str(part.get("wake") or "")
+        saved = str((configured.get(client_id) or {}).get("saved_agent") or "")
+        note = ""
+        if saved and saved != participant:
+            note = f" This app still uses the name {saved}."
         if client_id in configured and wake in {"ok", "queued_passive"}:
             text = (
                 f"✓ {participant} connected and replied"
@@ -118,55 +352,60 @@ def build_setup_view(
                 else f"✓ {participant} connected"
             )
             lines.append(
-                {
-                    "kind": "ok",
-                    "client_id": client_id,
-                    "name": participant,
-                    "text": text,
-                    "retry": False,
-                }
+                _line(
+                    kind="ok",
+                    client_id=client_id,
+                    name=participant,
+                    text=text + note,
+                    detail=saved if note else "",
+                )
             )
             connected.append(participant)
+            if note:
+                needs_attention = True
             continue
         if wake == "ok":
             lines.append(
-                {
-                    "kind": "ok",
-                    "client_id": client_id,
-                    "name": participant,
-                    "text": f"✓ {participant} connected and replied",
-                    "retry": False,
-                }
+                _line(
+                    kind="ok",
+                    client_id=client_id,
+                    name=participant,
+                    text=f"✓ {participant} connected and replied" + note,
+                    detail=saved if note else "",
+                )
             )
             connected.append(participant)
+            if note:
+                needs_attention = True
             continue
-        reason_src = (
+        raw = str(
             part.get("reason")
             or (manual.get(client_id) or {}).get("steps")
             or payload.get("error")
-            or "setup did not finish"
+            or ""
         )
+        reason = _plain_reason(raw, manual=client_id in manual)
         lines.append(
-            {
-                "kind": "fail",
-                "client_id": client_id,
-                "name": participant,
-                "text": f"✗ {participant} couldn't connect: {_short_reason(str(reason_src))}",
-                "retry": True,
-            }
+            _line(
+                kind="fail",
+                client_id=client_id,
+                name=participant,
+                text=f"✗ {participant} couldn't connect: {reason}",
+                retry=True,
+                detail=raw,
+            )
         )
         needs_attention = True
     heading = "Some apps need attention" if needs_attention or not lines else "All set"
     if payload.get("error") == "setup_already_running":
         heading = "Some apps need attention"
         lines = [
-            {
-                "kind": "fail",
-                "client_id": "",
-                "name": "",
-                "text": "✗ Setup is already running.",
-                "retry": False,
-            }
+            _line(
+                kind="fail",
+                client_id="",
+                name="",
+                text="✗ Setup is already running.",
+            )
         ]
         connected = []
     view = {
@@ -174,11 +413,70 @@ def build_setup_view(
         "lines": lines,
         "wake_note": WAKE_NOTE,
         "connected": connected,
-        "try_it": heading == "All set" and len(connected) >= 2,
-        "try_it_prompt": TRY_IT_PROMPT,
-        "try_it_hint": TRY_IT_HINT,
+        **_try_it_fields(connected if heading == "All set" else [], home),
     }
+    if heading != "All set":
+        view["try_it"] = False
     return view
+
+
+def merge_setup_views(
+    previous: dict[str, Any] | None,
+    current: dict[str, Any],
+    retried_ids: set[str],
+    *,
+    home: str | Path | None = None,
+) -> dict[str, Any]:
+    if not previous or not retried_ids:
+        return current
+    prev_lines = [line for line in previous.get("lines") or [] if isinstance(line, dict)]
+    new_by_id = {
+        str(line.get("client_id") or ""): line
+        for line in current.get("lines") or []
+        if isinstance(line, dict)
+    }
+    lines: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for line in prev_lines:
+        client_id = str(line.get("client_id") or "")
+        if client_id in retried_ids and client_id in new_by_id:
+            lines.append(new_by_id[client_id])
+        else:
+            lines.append(line)
+        if client_id:
+            seen.add(client_id)
+    for client_id, line in new_by_id.items():
+        if client_id and client_id not in seen:
+            lines.append(line)
+    connected = [str(line.get("name") or "") for line in lines if line.get("kind") == "ok" and line.get("name")]
+    needs_attention = any(line.get("kind") != "ok" or "still uses the name" in str(line.get("text") or "") for line in lines)
+    heading = "Some apps need attention" if needs_attention or not lines else "All set"
+    view = {
+        "heading": heading,
+        "lines": lines,
+        "wake_note": WAKE_NOTE,
+        "connected": connected,
+        **_try_it_fields(connected if heading == "All set" else [], home),
+    }
+    if heading != "All set":
+        view["try_it"] = False
+    return view
+
+
+def _merge_clients(
+    previous: list[dict[str, Any]],
+    incoming: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    by_id = {str(item.get("client_id") or ""): dict(item) for item in previous if item.get("client_id")}
+    order = [str(item.get("client_id") or "") for item in previous if item.get("client_id")]
+    for item in incoming:
+        client_id = str(item.get("client_id") or "")
+        if not client_id:
+            continue
+        by_id[client_id] = dict(item)
+        if client_id not in order:
+            order.append(client_id)
+    return [by_id[client_id] for client_id in order if client_id in by_id]
 
 
 def _page_html(*, token: str, os_name: str) -> str:
@@ -252,7 +550,7 @@ def _page_html(*, token: str, os_name: str) -> str:
       font-size: clamp(1.8rem, 4vw, 2.4rem);
       letter-spacing: -.03em;
     }}
-    .sub, .intro, .fine, .help, .wake-note, .try-hint {{ color: var(--muted); }}
+    .sub, .intro, .fine, .help, .wake-note, .try-hint, .try-route {{ color: var(--muted); }}
     .fine, .help {{ font-size: .92rem; }}
     .card {{
       margin-top: 1.3rem;
@@ -310,6 +608,7 @@ def _page_html(*, token: str, os_name: str) -> str:
     .unsupported {{ color: var(--amber); }}
     .retry {{ margin-left: .55rem; min-height: 36px; padding: .25rem .75rem; }}
     .try {{ margin-top: 1rem; }}
+    .detail {{ margin: .25rem 0 0; }}
   </style>
 </head>
 <body>
@@ -363,8 +662,19 @@ def _page_html(*, token: str, os_name: str) -> str:
           retry.type = "button";
           retry.className = "secondary retry";
           retry.textContent = "Retry";
-          retry.onclick = () => runSetup(lastClients.filter(item => item.client_id === line.client_id));
+          retry.onclick = () => runSetup(lastClients, line.client_id);
           li.append(retry);
+        }}
+        if (line.detail) {{
+          const detail = document.createElement("details");
+          detail.className = "detail";
+          const summary = document.createElement("summary");
+          summary.textContent = "Details";
+          const raw = document.createElement("p");
+          raw.className = "help";
+          raw.textContent = line.detail;
+          detail.append(summary, raw);
+          li.append(detail);
         }}
         out.append(li);
       }}
@@ -379,7 +689,16 @@ def _page_html(*, token: str, os_name: str) -> str:
         const tryBox = document.createElement("div");
         tryBox.className = "try";
         const prompt = document.createElement("p");
-        prompt.textContent = view.try_it_prompt || {json.dumps(TRY_IT_PROMPT)};
+        prompt.className = "try-route";
+        prompt.textContent = view.try_it_prompt || "";
+        if (view.try_it_warning) {{
+          const warn = document.createElement("p");
+          warn.className = "note";
+          warn.textContent = view.try_it_warning;
+          tryBox.append(prompt, warn);
+        }} else {{
+          tryBox.append(prompt);
+        }}
         const send = document.createElement("button");
         send.type = "button";
         send.className = "primary";
@@ -400,11 +719,9 @@ def _page_html(*, token: str, os_name: str) -> str:
           }} catch (err) {{
             status.textContent = "The test hello did not send. Try again.";
             status.className = "fail";
-          }} finally {{
-            send.disabled = false;
           }}
         }};
-        tryBox.append(prompt, send, status, hint);
+        tryBox.append(send, status, hint);
         result.append(tryBox);
       }}
     }}
@@ -426,6 +743,7 @@ def _page_html(*, token: str, os_name: str) -> str:
         pick.type = "checkbox";
         pick.dataset.client = c.client_id;
         pick.checked = c.client_id !== "gemini-app";
+        pick.disabled = c.client_id === "gemini-app";
         pick.id = "pick-" + c.client_id;
         const pickLabel = document.createElement("label");
         pickLabel.className = "pick";
@@ -438,7 +756,7 @@ def _page_html(*, token: str, os_name: str) -> str:
         const name = document.createElement("input");
         name.type = "text";
         name.dataset.participant = c.client_id;
-        name.value = c.client_id;
+        name.value = c.saved_name || c.client_id;
         name.setAttribute("aria-label", "Rename " + c.client_id);
         advanced.append(summary, document.createTextNode(" as "), name);
         li.append(advanced);
@@ -503,8 +821,12 @@ def _page_html(*, token: str, os_name: str) -> str:
       box.append(list);
       document.getElementById("run").disabled = false;
     }}
-    async function runSetup(clients) {{
-      lastClients = clients && clients.length ? clients : selectedClients();
+    async function runSetup(clients, retryId) {{
+      if (!retryId) {{
+        lastClients = clients && clients.length ? clients : selectedClients();
+      }} else if (clients && clients.length) {{
+        lastClients = clients;
+      }}
       const run = document.getElementById("run");
       run.disabled = true;
       const result = document.getElementById("result");
@@ -514,7 +836,7 @@ def _page_html(*, token: str, os_name: str) -> str:
         const res = await fetch("/api/setup", {{
           method: "POST",
           headers: headers({{"Content-Type": "application/json"}}),
-          body: JSON.stringify({{clients: lastClients}})
+          body: JSON.stringify({{clients: lastClients, retry: retryId || ""}})
         }});
         const data = await res.json();
         if (data.view) {{
@@ -544,6 +866,20 @@ def _page_html(*, token: str, os_name: str) -> str:
 """
 
 
+def _hello_plain(sender: str, recipient: str, sent: dict[str, Any]) -> str:
+    wake = str(sent.get("wake") or sent.get("wake_mode") or "")
+    if wake in {"accepted", "ok"}:
+        return f"✓ {sender} said hi to {recipient}. {recipient} should start and read it."
+    if wake == "wake_failed":
+        return (
+            f"✓ {sender} said hi to {recipient}. "
+            f"The message is waiting, but {recipient} did not start."
+        )
+    if wake in {"queued_passive", "passive", ""}:
+        return f"✓ {sender} said hi to {recipient}. Open {recipient} to read it."
+    return f"✓ {sender} said hi to {recipient}. Delivery status: {wake}."
+
+
 class SetupApp:
     def __init__(self, *, home: str | Path | None = None, directory: str | Path | None = None) -> None:
         self.home = home
@@ -554,39 +890,115 @@ class SetupApp:
         self.stop = threading.Event()
         self.last_clients: list[dict[str, Any]] = []
         self.last_connected: list[str] = []
+        self.last_view: dict[str, Any] | None = None
+        self.hello_sent = False
 
     def detect_payload(self) -> dict[str, Any]:
         report = detect(home=self.home)
+        for item in report.get("clients") or []:
+            saved = read_saved_agent(self.home, str(item.get("client_id") or ""))
+            if saved:
+                item["saved_name"] = saved
         report["token"] = self.token
         return report
 
     def run_setup(self, body: dict[str, Any]) -> dict[str, Any]:
         if not self._setup_lock.acquire(blocking=False):
             payload = {"ok": False, "error": "setup_already_running", "plain": ["Setup is already running."]}
-            payload["view"] = build_setup_view(payload, [])
+            payload["view"] = build_setup_view(payload, [], home=self.home)
             return payload
         try:
             clients = body.get("clients") if isinstance(body.get("clients"), list) else []
-            selected = [item for item in clients if isinstance(item, dict)]
-            payload = first_run_setup(
-                home=self.home,
-                directory=self.directory,
-                clients=selected,
-                timeout=float(body.get("timeout") or DEFAULT_ROUND_TRIP_TIMEOUT_SEC),
-                enable_services=True,
-            )
-            view = build_setup_view(payload, selected)
+            incoming = [item for item in clients if isinstance(item, dict)]
+            retry_id = str(body.get("retry") or "").strip()
+            selected = _merge_clients(self.last_clients, incoming) if retry_id and self.last_clients else incoming
+            selected = [item for item in selected if str(item.get("client_id") or "") not in UNSUPPORTED_CLIENTS]
+            errors = validate_selection(selected, home=self.home, directory=self.directory)
+            if errors:
+                lines = [
+                    _line(
+                        kind="fail",
+                        client_id=str(item.get("client_id") or ""),
+                        name=str(item.get("name") or ""),
+                        text=f"✗ {item.get('name') or item.get('client_id')} couldn't connect: {item.get('reason')}",
+                        retry=True,
+                        detail=str(item.get("detail") or ""),
+                    )
+                    for item in errors
+                ]
+                view = {
+                    "heading": "Some apps need attention",
+                    "lines": lines,
+                    "wake_note": WAKE_NOTE,
+                    "connected": [],
+                    "try_it": False,
+                    "try_it_prompt": "",
+                    "try_it_hint": TRY_IT_HINT,
+                }
+                return {"ok": False, "error": "invalid_names", "view": view, "plain": [line["text"] for line in lines]}
+            shared = _shared_config_paths(self.home, [str(item.get("client_id") or "") for item in selected])
+            saved_after: dict[str, str] = {}
+            for item in selected:
+                client_id = str(item.get("client_id") or "")
+                participant = str(item.get("participant") or client_id).strip() or client_id
+                saved_after[client_id] = try_update_saved_agent(
+                    self.home,
+                    client_id,
+                    participant,
+                    shared_paths=shared,
+                ) or read_saved_agent(self.home, client_id)
+            try:
+                payload = first_run_setup(
+                    home=self.home,
+                    directory=self.directory,
+                    clients=selected,
+                    timeout=float(body.get("timeout") or DEFAULT_ROUND_TRIP_TIMEOUT_SEC),
+                    enable_services=True,
+                )
+            except (OSError, ValueError, TypeError, ToolError):
+                view = {
+                    "heading": "Some apps need attention",
+                    "lines": [
+                        _line(
+                            kind="fail",
+                            client_id="",
+                            name="",
+                            text="✗ Setup couldn't finish. Try again.",
+                            retry=False,
+                        )
+                    ],
+                    "wake_note": WAKE_NOTE,
+                    "connected": [],
+                    "try_it": False,
+                    "try_it_prompt": "",
+                    "try_it_hint": TRY_IT_HINT,
+                }
+                return {"ok": False, "error": "setup_failed", "view": view, "plain": [view["lines"][0]["text"]]}
+            for row in payload.get("configured") or []:
+                client_id = str(row.get("client_id") or "")
+                row["saved_agent"] = read_saved_agent(self.home, client_id) or saved_after.get(client_id) or ""
+            view = build_setup_view(payload, selected, home=self.home)
+            if retry_id:
+                view = merge_setup_views(self.last_view, view, {retry_id}, home=self.home)
             payload["view"] = view
             payload["plain"] = [str(line.get("text") or "") for line in view["lines"]]
             if view.get("wake_note"):
                 payload["plain"].append(str(view["wake_note"]))
             self.last_clients = selected
             self.last_connected = list(view.get("connected") or [])
+            self.last_view = view
+            self.hello_sent = False
             return payload
         finally:
             self._setup_lock.release()
 
     def send_test_hello(self) -> dict[str, Any]:
+        if self.hello_sent:
+            return {
+                "ok": False,
+                "error": "hello_already_sent",
+                "plain": "A test hello was already sent for this setup.",
+            }
         names = [name for name in self.last_connected if name]
         if len(names) < 2:
             return {
@@ -597,21 +1009,21 @@ class SetupApp:
         sender, recipient = names[0], names[1]
         box = mailbox_dir(resolve_home(self.home), self.directory)
         try:
-            hello(sender, directory=str(box))
-            hello(recipient, directory=str(box))
             sent = LocalMCP(str(box), sender).send_message({"to": recipient, "body": "hi"})
         except ToolError as exc:
-            return {"ok": False, "error": "send_failed", "plain": _short_reason(str(exc))}
+            return {"ok": False, "error": "send_failed", "plain": str(exc)}
         except (OSError, ValueError, TypeError):
             return {"ok": False, "error": "send_failed", "plain": "The test hello did not send. Try again."}
         if not sent.get("ok"):
             return {"ok": False, "error": "send_failed", "plain": "The test hello did not send. Try again."}
+        self.hello_sent = True
         return {
             "ok": True,
             "from": sender,
             "to": recipient,
             "id": sent.get("id"),
-            "plain": f"✓ {sender} said hi to {recipient}. Open {recipient} to read it.",
+            "wake": sent.get("wake") or sent.get("wake_mode") or "passive",
+            "plain": _hello_plain(sender, recipient, sent),
             "hint": TRY_IT_HINT,
         }
 
