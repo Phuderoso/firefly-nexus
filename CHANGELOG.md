@@ -14,6 +14,7 @@ Version history for readers: https://firefly-nexus.limeprime.online/#changelog
 
 - The native-app setup page uses the Firefly Nexus dark theme, clearer client checkboxes, and result lines that say which apps connected. Gemini is marked as not supported yet. After a full success, the page can send a local test hello between the first two connected apps.
 - Guided setup Retry keeps the other selected apps and their wake opt-ins. Duplicate or invalid names are rejected before any config is written. Test hello is limited to one send per setup run and reports wake delivery honestly.
+- After a reload, Cursor and Cursor Agent no longer share one prefilled mailbox name. Retry redraws every result row. A failed test hello can be sent again.
 
 - The built-in messaging engine is the `nexus` service (`firefly-nexus nexus …`). Autostart templates now run `nexus watch`.
 - The engine package is `firefly_nexus.engine`. Documented extras use `firefly-nexus[nexus]`. Config files use the `[nexus]` table.

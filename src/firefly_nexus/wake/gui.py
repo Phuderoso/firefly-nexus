@@ -48,6 +48,7 @@ FAIL_MANUAL = "This app needs to be connected manually."
 FAIL_UNKNOWN = "Setup couldn't finish for this app. Try again."
 FAIL_NAME = "That name can't be used. Pick another name."
 FAIL_DUPLICATE = "Two apps can't use the same name."
+FAIL_SHARED = "Cursor and Cursor Agent share one config file. Keep the saved name, or rename them together."
 REASON_TEXT = {
     "no_round_trip_reply": FAIL_CHECK,
     "wrong_participant": FAIL_CHECK,
@@ -163,19 +164,108 @@ def try_update_saved_agent(
         return current
 
 
-def _mailbox_owners(home: str | Path | None, directory: str | Path | None) -> dict[str, str]:
+def _mailbox_participants(home: str | Path | None, directory: str | Path | None) -> dict[str, dict[str, Any]]:
     box = mailbox_dir(resolve_home(home), directory)
     try:
         data = json.loads((box / "state.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
+    rows = data.get("participants") or {}
+    return {str(name): row for name, row in rows.items() if isinstance(row, dict)}
+
+
+def _mailbox_owners(home: str | Path | None, directory: str | Path | None) -> dict[str, str]:
     owners: dict[str, str] = {}
-    for name, row in (data.get("participants") or {}).items():
-        platform = ""
-        if isinstance(row, dict):
-            platform = str(row.get("platform") or "")
-        owners[str(name).casefold()] = platform or str(name)
+    for name, row in _mailbox_participants(home, directory).items():
+        platform = str(row.get("platform") or "")
+        owners[name.casefold()] = platform or name
     return owners
+
+
+def _mailbox_name_for_client(
+    home: str | Path | None,
+    directory: str | Path | None,
+    client_id: str,
+) -> str:
+    for name, row in _mailbox_participants(home, directory).items():
+        if str(row.get("platform") or "") == client_id:
+            return name
+    return ""
+
+
+def assign_saved_names(
+    home: str | Path | None,
+    clients: list[dict[str, Any]],
+    *,
+    directory: str | Path | None = None,
+) -> None:
+    """Prefill rename fields without giving two clients the same shared-config name."""
+    root = resolve_home(home)
+    groups: dict[str, list[dict[str, Any]]] = {}
+    for item in clients:
+        client_id = str(item.get("client_id") or "")
+        mailbox_name = _mailbox_name_for_client(home, directory, client_id)
+        if mailbox_name:
+            item["saved_name"] = mailbox_name
+            continue
+        path = _host_config_path(root, _config_host(client_id))
+        key = str(path) if path is not None else client_id
+        groups.setdefault(key, []).append(item)
+    used = {
+        str(item.get("saved_name") or "").casefold()
+        for item in clients
+        if item.get("saved_name")
+    }
+    for group in groups.values():
+        saved = ""
+        for item in group:
+            saved = read_saved_agent(home, str(item.get("client_id") or ""))
+            if saved:
+                break
+        claimed = False
+        for item in group:
+            client_id = str(item.get("client_id") or "")
+            if saved and not claimed and (saved.casefold() == client_id.casefold() or len(group) == 1):
+                item["saved_name"] = saved
+                used.add(saved.casefold())
+                claimed = True
+                continue
+            if saved and not claimed and item is group[0]:
+                item["saved_name"] = saved
+                used.add(saved.casefold())
+                claimed = True
+                continue
+            fallback = client_id
+            if fallback.casefold() in used:
+                fallback = f"{client_id}-2"
+            item["saved_name"] = fallback
+            used.add(fallback.casefold())
+
+
+def _shared_rename_errors(
+    home: str | Path | None,
+    selected: list[dict[str, Any]],
+    shared_paths: set[str],
+) -> list[dict[str, Any]]:
+    root = resolve_home(home)
+    errors: list[dict[str, Any]] = []
+    for item in selected:
+        client_id = str(item.get("client_id") or "")
+        participant = str(item.get("participant") or client_id).strip() or client_id
+        path = _host_config_path(root, _config_host(client_id))
+        if path is None or str(path) not in shared_paths:
+            continue
+        saved = read_saved_agent(home, client_id)
+        if saved and participant != saved and participant != client_id:
+            errors.append(
+                {
+                    "client_id": client_id,
+                    "name": participant,
+                    "reason": FAIL_SHARED,
+                    "detail": "shared_config_rename",
+                }
+            )
+    return errors
 
 
 def validate_selection(
@@ -200,6 +290,16 @@ def validate_selection(
                 {
                     "client_id": client_id,
                     "name": raw,
+                    "reason": FAIL_NAME,
+                    "detail": "invalid_name",
+                }
+            )
+            continue
+        if name in {".", ".."} or set(name) <= {"."}:
+            errors.append(
+                {
+                    "client_id": client_id,
+                    "name": name,
                     "reason": FAIL_NAME,
                     "detail": "invalid_name",
                 }
@@ -662,7 +762,10 @@ def _page_html(*, token: str, os_name: str) -> str:
           retry.type = "button";
           retry.className = "secondary retry";
           retry.textContent = "Retry";
-          retry.onclick = () => runSetup(lastClients, line.client_id);
+          retry.onclick = () => {{
+            lastClients = selectedClients();
+            runSetup(lastClients, line.client_id);
+          }};
           li.append(retry);
         }}
         if (line.detail) {{
@@ -716,9 +819,13 @@ def _page_html(*, token: str, os_name: str) -> str:
             const data = await res.json();
             status.textContent = data.plain || "The test hello did not send. Try again.";
             status.className = data.ok ? "ok" : "fail";
+            if (!data.ok) {{
+              send.disabled = false;
+            }}
           }} catch (err) {{
             status.textContent = "The test hello did not send. Try again.";
             status.className = "fail";
+            send.disabled = false;
           }}
         }};
         tryBox.append(send, status, hint);
@@ -887,6 +994,7 @@ class SetupApp:
         self.token = secrets.token_urlsafe(24)
         self.port = 0
         self._setup_lock = threading.Lock()
+        self._hello_lock = threading.Lock()
         self.stop = threading.Event()
         self.last_clients: list[dict[str, Any]] = []
         self.last_connected: list[str] = []
@@ -895,10 +1003,7 @@ class SetupApp:
 
     def detect_payload(self) -> dict[str, Any]:
         report = detect(home=self.home)
-        for item in report.get("clients") or []:
-            saved = read_saved_agent(self.home, str(item.get("client_id") or ""))
-            if saved:
-                item["saved_name"] = saved
+        assign_saved_names(self.home, list(report.get("clients") or []), directory=self.directory)
         report["token"] = self.token
         return report
 
@@ -936,7 +1041,31 @@ class SetupApp:
                     "try_it_hint": TRY_IT_HINT,
                 }
                 return {"ok": False, "error": "invalid_names", "view": view, "plain": [line["text"] for line in lines]}
-            shared = _shared_config_paths(self.home, [str(item.get("client_id") or "") for item in selected])
+            detected_ids = [str(item.get("client_id") or "") for item in detect(home=self.home).get("clients") or []]
+            shared = _shared_config_paths(self.home, detected_ids)
+            shared_errors = _shared_rename_errors(self.home, selected, shared)
+            if shared_errors:
+                lines = [
+                    _line(
+                        kind="fail",
+                        client_id=str(item.get("client_id") or ""),
+                        name=str(item.get("name") or ""),
+                        text=f"✗ {item.get('name') or item.get('client_id')} couldn't connect: {item.get('reason')}",
+                        retry=True,
+                        detail=str(item.get("detail") or ""),
+                    )
+                    for item in shared_errors
+                ]
+                view = {
+                    "heading": "Some apps need attention",
+                    "lines": lines,
+                    "wake_note": WAKE_NOTE,
+                    "connected": [],
+                    "try_it": False,
+                    "try_it_prompt": "",
+                    "try_it_hint": TRY_IT_HINT,
+                }
+                return {"ok": False, "error": "shared_config_rename", "view": view, "plain": [line["text"] for line in lines]}
             saved_after: dict[str, str] = {}
             for item in selected:
                 client_id = str(item.get("client_id") or "")
@@ -978,8 +1107,6 @@ class SetupApp:
                 client_id = str(row.get("client_id") or "")
                 row["saved_agent"] = read_saved_agent(self.home, client_id) or saved_after.get(client_id) or ""
             view = build_setup_view(payload, selected, home=self.home)
-            if retry_id:
-                view = merge_setup_views(self.last_view, view, {retry_id}, home=self.home)
             payload["view"] = view
             payload["plain"] = [str(line.get("text") or "") for line in view["lines"]]
             if view.get("wake_note"):
@@ -993,30 +1120,37 @@ class SetupApp:
             self._setup_lock.release()
 
     def send_test_hello(self) -> dict[str, Any]:
-        if self.hello_sent:
-            return {
-                "ok": False,
-                "error": "hello_already_sent",
-                "plain": "A test hello was already sent for this setup.",
-            }
-        names = [name for name in self.last_connected if name]
-        if len(names) < 2:
-            return {
-                "ok": False,
-                "error": "need_two_clients",
-                "plain": "Connect at least two apps before sending a test hello.",
-            }
+        with self._hello_lock:
+            if self.hello_sent:
+                return {
+                    "ok": False,
+                    "error": "hello_already_sent",
+                    "plain": "A test hello was already sent for this setup.",
+                }
+            names = [name for name in self.last_connected if name]
+            if len(names) < 2:
+                return {
+                    "ok": False,
+                    "error": "need_two_clients",
+                    "plain": "Connect at least two apps before sending a test hello.",
+                }
+            self.hello_sent = True
         sender, recipient = names[0], names[1]
         box = mailbox_dir(resolve_home(self.home), self.directory)
         try:
             sent = LocalMCP(str(box), sender).send_message({"to": recipient, "body": "hi"})
         except ToolError as exc:
+            with self._hello_lock:
+                self.hello_sent = False
             return {"ok": False, "error": "send_failed", "plain": str(exc)}
         except (OSError, ValueError, TypeError):
+            with self._hello_lock:
+                self.hello_sent = False
             return {"ok": False, "error": "send_failed", "plain": "The test hello did not send. Try again."}
         if not sent.get("ok"):
+            with self._hello_lock:
+                self.hello_sent = False
             return {"ok": False, "error": "send_failed", "plain": "The test hello did not send. Try again."}
-        self.hello_sent = True
         return {
             "ok": True,
             "from": sender,

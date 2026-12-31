@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import threading
 import urllib.error
 import urllib.request
 
@@ -40,6 +41,7 @@ def test_setup_page_uses_the_real_wake_limits():
     assert 'pick.disabled = c.client_id === "gemini-app"' in _PAGE
     assert "c.saved_name || c.client_id" in _PAGE
     assert "runSetup(lastClients, line.client_id)" in _PAGE
+    assert "send.disabled = false" in _PAGE
 
 
 def test_result_view_success_failure_gemini_and_single_wake_note():
@@ -317,6 +319,14 @@ def test_duplicate_and_invalid_names_are_rejected_before_config_changes(tmp_path
         )
         assert too_long["ok"] is False
         assert any(FAIL_NAME in line["text"] for line in too_long["view"]["lines"])
+        dots = app.run_setup(
+            {
+                "clients": [{"client_id": "cursor", "participant": ".."}],
+                "timeout": 0.2,
+            }
+        )
+        assert dots["ok"] is False
+        assert any(FAIL_NAME in line["text"] for line in dots["view"]["lines"])
     finally:
         httpd.shutdown()
         httpd.server_close()
@@ -381,6 +391,187 @@ def test_gemini_app_is_not_registered_by_guided_setup(tmp_path, monkeypatch):
         assert "gemini" not in names
         assert "gemini-app" not in names
         assert result.get("configured") in (None, [])
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
+
+
+def test_shared_cursor_config_does_not_prefill_duplicate_names(tmp_path, monkeypatch):
+    home = tmp_path / "home"
+    home.mkdir()
+    (home / ".cursor").mkdir()
+    (home / ".cursor" / "mcp.json").write_text(
+        json.dumps(
+            {
+                "mcpServers": {
+                    "nexus": {
+                        "command": "firefly-nexus",
+                        "args": ["mcp"],
+                        "env": {"FIREFLY_NEXUS_AGENT": "cursor"},
+                    }
+                }
+            }
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("FIREFLY_NEXUS_HOME", str(home))
+    monkeypatch.setattr(
+        "firefly_nexus.wake.detect.shutil.which",
+        lambda name: "/usr/bin/cursor-agent" if name == "cursor-agent" else None,
+    )
+    httpd, app = start_setup_server(home=home, directory=home / ".firefly-nexus" / "local-mailbox")
+    try:
+        detected = {item["client_id"]: item for item in app.detect_payload()["clients"]}
+        assert detected["cursor"]["saved_name"] == "cursor"
+        assert detected["cursor-agent"]["saved_name"] == "cursor-agent"
+        result = app.run_setup(
+            {
+                "clients": [
+                    {"client_id": "cursor", "participant": detected["cursor"]["saved_name"]},
+                    {"client_id": "cursor-agent", "participant": detected["cursor-agent"]["saved_name"]},
+                ],
+                "timeout": 0.2,
+            }
+        )
+        assert result.get("error") != "invalid_names"
+        assert {line["client_id"] for line in result["view"]["lines"]} == {"cursor", "cursor-agent"}
+        reloaded = {item["client_id"]: item for item in app.detect_payload()["clients"]}
+        assert reloaded["cursor"]["saved_name"] != reloaded["cursor-agent"]["saved_name"]
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
+
+
+def test_retry_renders_every_row_from_the_new_result(tmp_path, monkeypatch):
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("FIREFLY_NEXUS_HOME", str(home))
+    calls = {"n": 0}
+
+    def fake_first_run(**kwargs):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            return {
+                "ok": True,
+                "configured": [
+                    {"client_id": "cursor", "participant": "cursor"},
+                    {"client_id": "opencode", "participant": "opencode"},
+                ],
+                "manual": [],
+                "participants": [
+                    {"name": "cursor", "wake": "queued_passive"},
+                    {"name": "opencode", "wake": "queued_passive"},
+                ],
+            }
+        return {
+            "ok": False,
+            "configured": [{"client_id": "opencode", "participant": "opencode"}],
+            "manual": [],
+            "participants": [
+                {"name": "cursor", "wake": "wake_failed", "reason": "no_round_trip_reply"},
+                {"name": "opencode", "wake": "queued_passive"},
+            ],
+        }
+
+    monkeypatch.setattr("firefly_nexus.wake.gui.first_run_setup", fake_first_run)
+    httpd, app = start_setup_server(home=home, directory=home / ".firefly-nexus" / "local-mailbox")
+    try:
+        first = app.run_setup(
+            {
+                "clients": [
+                    {"client_id": "cursor", "participant": "cursor"},
+                    {"client_id": "opencode", "participant": "opencode"},
+                ]
+            }
+        )
+        assert first["view"]["heading"] == "All set"
+        retried = app.run_setup(
+            {
+                "clients": [
+                    {"client_id": "cursor", "participant": "cursor"},
+                    {"client_id": "opencode", "participant": "opencode"},
+                ],
+                "retry": "opencode",
+            }
+        )
+        assert retried["view"]["heading"] == "Some apps need attention"
+        texts = [line["text"] for line in retried["view"]["lines"]]
+        assert any(text.startswith("✗ cursor couldn't connect") for text in texts)
+        assert any(text.startswith("✓ opencode connected") for text in texts)
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
+
+
+def test_renaming_one_shared_cursor_client_is_blocked(tmp_path, monkeypatch):
+    home = tmp_path / "home"
+    home.mkdir()
+    (home / ".cursor").mkdir()
+    (home / ".cursor" / "mcp.json").write_text(
+        json.dumps(
+            {
+                "mcpServers": {
+                    "nexus": {
+                        "command": "firefly-nexus",
+                        "args": ["mcp"],
+                        "env": {"FIREFLY_NEXUS_AGENT": "cursor"},
+                    }
+                }
+            }
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("FIREFLY_NEXUS_HOME", str(home))
+    monkeypatch.setattr(
+        "firefly_nexus.wake.detect.shutil.which",
+        lambda name: "/usr/bin/cursor-agent" if name == "cursor-agent" else None,
+    )
+    httpd, app = start_setup_server(home=home, directory=home / ".firefly-nexus" / "local-mailbox")
+    try:
+        result = app.run_setup(
+            {
+                "clients": [{"client_id": "cursor-agent", "participant": "agent"}],
+                "timeout": 0.2,
+            }
+        )
+        assert result["ok"] is False
+        assert result["error"] == "shared_config_rename"
+        data = json.loads((home / ".cursor" / "mcp.json").read_text(encoding="utf-8"))
+        assert data["mcpServers"]["nexus"]["env"]["FIREFLY_NEXUS_AGENT"] == "cursor"
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
+
+
+def test_concurrent_test_hello_writes_one_message(tmp_path, monkeypatch):
+    home = tmp_path / "home"
+    home.mkdir()
+    mailbox = home / ".firefly-nexus" / "local-mailbox"
+    monkeypatch.setenv("FIREFLY_NEXUS_HOME", str(home))
+    monkeypatch.setenv("HOME", str(home))
+    hello("cursor", directory=str(mailbox), platform="cursor")
+    hello("claude-code", directory=str(mailbox), platform="claude-code")
+    httpd, app = start_setup_server(home=home, directory=mailbox)
+    app.last_connected = ["cursor", "claude-code"]
+    results: list[dict] = []
+
+    def worker() -> None:
+        results.append(app.send_test_hello())
+
+    threads = [threading.Thread(target=worker) for _ in range(8)]
+    try:
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        assert sum(1 for item in results if item.get("ok")) == 1
+        messages = inbox("claude-code", directory=str(mailbox), include_read=True)
+        assert sum(1 for item in messages["messages"] if item.get("body") == "hi") == 1
     finally:
         httpd.shutdown()
         httpd.server_close()
