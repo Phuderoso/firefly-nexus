@@ -16,6 +16,25 @@ against loopback names, requires a CSRF token on API calls, and rejects a
 foreign Origin. The optional test-hello POST uses that same loopback, token,
 and Origin check, and sends only through the local mailbox.
 
+The local MCP mailbox (`~/.firefly-nexus/local-mailbox/`, directory `0700`,
+files `0600`) is a shared store. Each agent identity reads delivered messages
+whose `to` matches its name or aliases. Held messages are claimed only when
+that canonical name registers, never through an alias. Name and alias
+collisions use the same `normalize_handle` key as recipient resolution.
+Reading or marking mail as another participant requires that identity or a
+coordinator/local operator named in `operators.json` (regular file, owner,
+mode `0600`, no symlink), loaded once at server start. A rejected operators
+file is reported by doctor and on startup (`missing`, `mode`, `owner`,
+`symlink`, `parse`). Revoking a coordinator takes effect only after restart.
+Stored aliases are re-checked with `normalize_handle` on load; a colliding
+alias is ignored. Environment variables
+and profile flags cannot grant that role. A coordinator inspection records
+the coordinator as the reader and does not mark the target mailbox read.
+Unknown recipients are held, not delivered to a relay agent, under per-sender
+and total held quotas that never evict delivered mail. The signed envelope
+covers `to` as stored; later availability is recorded as a separate event and
+does not rewrite the envelope.
+
 ## Assets and authority
 
 Protect the live session, human compositor, permission decisions, credentials,

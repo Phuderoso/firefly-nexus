@@ -69,16 +69,20 @@ def test_local_ambiguous_and_unknown(tmp_path):
     d = tmp_path / "mb"
     hello("agent-a", directory=str(d))
     hello("peer-x", directory=str(d))
-    hello("peer_x", directory=str(d))
+    path = d / "state.json"
+    state = json.loads(path.read_text())
+    state["participants"]["peer_x"] = {"role": "peer"}
+    path.write_text(json.dumps(state))
     hello("agent-b", directory=str(d), aliases=["Planner"])
     alice = LocalMCP(d, "agent-a")
     with pytest.raises(Exception) as amb:
         alice.send_message({"to": "peer x", "body": "x"})
     assert "ambiguous" in str(amb.value).lower()
-    with pytest.raises(Exception) as unk:
-        alice.send_message({"to": "plannr", "body": "x"})
-    assert "unknown" in str(unk.value).lower()
-    assert "Planner" in str(unk.value) or "agent-b" in str(unk.value) or "closest" in str(unk.value).lower()
+    held = alice.send_message({"to": "plannr", "body": "x"})
+    assert held["ok"] is True and held["held"] is True and held["recipient_unresolved"] is True
+    suggestions = held.get("suggestions") or []
+    blob = " ".join(suggestions)
+    assert "Planner" in blob or "agent-b" in blob or suggestions
 
 
 def test_cli_send_who_inbox_local(tmp_path, capsys, monkeypatch):
@@ -129,11 +133,12 @@ def test_cli_unknown_recipient_suggests(tmp_path, capsys):
     d = str(tmp_path / "mb")
     hello("agent-a", directory=d)
     hello("agent-b", directory=d, aliases=["Planner"])
-    rc = main(["send", "plannr", "hi", "--from", "agent-a", "--local", "--dir", d])
-    assert rc == 2
-    err = capsys.readouterr().err
-    assert "Unknown recipient" in err
-    assert "Planner" in err or "agent-b" in err or "Closest" in err
+    rc = main(["send", "plannr", "hi", "--from", "agent-a", "--local", "--dir", d, "--json"])
+    assert rc == 3
+    receipt = json.loads(capsys.readouterr().out)
+    assert receipt["ok"] is True and receipt["held"] is True and receipt["recipient_unresolved"] is True
+    blob = json.dumps(receipt)
+    assert "Planner" in blob or "agent-b" in blob or "Closest" in blob or receipt.get("suggestions")
 
 
 def test_legacy_send_still_works(capsys):

@@ -69,6 +69,18 @@ firefly-nexus wake detect --json   # installed clients and the adapter each one 
 firefly-nexus wake setup --json --yes
 ```
 
+The local mailbox is shared: `send_message` stores `from` / `to`, and each agent
+calls `read_messages` for its own mail. If the recipient is not registered yet,
+the message is held (`held: true`) until that canonical name registers. Held mail
+is not delivered through an alias. Optional `operators.json` in the mailbox
+directory (regular file, owner-only `0600`, read once at server start) names a
+coordinator who can see still-unresolved messages. Revoking that coordinator
+takes effect after the MCP server restarts. The default `read_messages` page is
+the newest 20; follow `next_before` for older mail or `next_since` when paging
+forward. Listings that cannot return every row set `truncated`. A local `send`
+to a held recipient exits `3` (previously unknown recipients exited `2`).
+An existing agent whose stored name starts with `.` can still start.
+
 Wake setup is not successful just because health or `tools/list` answered. It
 sends a signed ping, the adapter wakes the client, and the same participant must
 reply through Nexus with the ping nonce. Details: [docs/WAKE.md](docs/WAKE.md).
@@ -152,7 +164,7 @@ Task Scheduler; it prints the commands so you can install the file yourself.
 | 0 | ok |
 | 1 | doctor/recover found problems, or a write was refused |
 | 2 | usage error, unknown command, or engine command without the engine installed |
-| 3 | a service failed to load or crashed (other services keep working) |
+| 3 | a service failed to load or crashed (other services keep working), or a local send was held for an unregistered recipient |
 
 ## How services plug in
 
